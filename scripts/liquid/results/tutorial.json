@@ -1,0 +1,193 @@
+{
+  "startedAt": "2026-11-28T17:36:44.191Z",
+  "checks": [
+    {
+      "name": "prepare: the demo world has three open orders",
+      "ok": true,
+      "detail": {
+        "startedAt": "2026-11-28T17:36:52.801Z",
+        "startSeq": 1248,
+        "purchaseOrders": [
+          "PO-4430",
+          "PO-4431",
+          "PO-4432"
+        ],
+        "cleaned": [],
+        "converged": true
+      },
+      "atMs": 8639
+    },
+    {
+      "name": "1 · the orders are events by the evaluator, and in the lake",
+      "ok": true,
+      "detail": [
+        "PO-4432",
+        "PO-4431",
+        "PO-4430"
+      ],
+      "atMs": 18053
+    },
+    {
+      "name": "3 · Lara’s cancel is not run: four eyes for a payment-critical order",
+      "ok": true,
+      "detail": "Pending approval (four eyes): cancel_purchase_order needs a person's approval before it runs (approval request 1250). Nothing was changed yet.",
+      "atMs": 24036
+    },
+    {
+      "name": "3 · approved by the evaluator: cancelled, the event records approvedBy",
+      "ok": true,
+      "detail": "admin@example.local",
+      "atMs": 26223
+    },
+    {
+      "name": "3 · the overlay denies a person’s order within one policy poll",
+      "ok": true,
+      "detail": "Denied by policy: overlay ov-1: Tutorial: purchasing frozen",
+      "atMs": 31465
+    },
+    {
+      "name": "3 · freeze lifted (audited): the order goes through",
+      "ok": true,
+      "detail": "{\n \"id\": \"PO-4433\",\n \"supplierId\": \"S-NORDHOLZ\",\n \"sku\": \"BEAM-PINE-80\",\n \"qty\":",
+      "atMs": 36688
+    },
+    {
+      "name": "4 · hold by object reaches the release workflows of the orders",
+      "ok": true,
+      "detail": 3,
+      "atMs": 42805
+    },
+    {
+      "name": "5 · the draft (Carrier) is a valid, minor proposal",
+      "ok": true,
+      "detail": {
+        "level": "minor",
+        "findings": [
+          {
+            "level": "minor",
+            "path": "Carrier",
+            "reason": "new class"
+          },
+          {
+            "level": "minor",
+            "path": "PurchaseOrder.carrier",
+            "reason": "new optional attribute"
+          },
+          {
+            "level": "patch",
+            "path": "PurchaseOrder",
+            "reason": "source binding changed"
+          }
+        ],
+        "suggestedVersion": "2.1.0",
+        "versionOk": true
+      },
+      "atMs": 50240
+    },
+    {
+      "name": "5 · merged on the Git host (PR #14); Carrier live in 2.1.0",
+      "ok": true,
+      "atMs": 52835
+    },
+    {
+      "name": "6 · contained automatically: erp disabled, overlay, workflows held, owner mailed",
+      "ok": true,
+      "detail": [
+        "disable-upstream=done",
+        "tighten-policy=done",
+        "hold-workflows=done",
+        "notify-owners=done",
+        "propose-fix=proposed",
+        "replay=done",
+        "restore=awaiting_approval"
+      ],
+      "atMs": 67713
+    },
+    {
+      "name": "6 · restored after the person’s approval",
+      "ok": true,
+      "atMs": 77309
+    },
+    {
+      "name": "7 · the prepared rule is a valid, minor proposal with the shadow replay as evidence",
+      "ok": true,
+      "detail": {
+        "compat": "minor",
+        "replay": {
+          "total": 13,
+          "blocked": 0
+        }
+      },
+      "atMs": 84122
+    },
+    {
+      "name": "7 · the rule is live on the release action",
+      "ok": true,
+      "detail": "2.2.0",
+      "atMs": 88778
+    },
+    {
+      "name": "7 · the sample app’s SDK is stale: its check fails",
+      "ok": true,
+      "detail": "rejected",
+      "atMs": 88797
+    },
+    {
+      "name": "7 · the owner re-registered the app on the new SDK",
+      "ok": true,
+      "detail": 3,
+      "atMs": 89461
+    },
+    {
+      "name": "7 · a material and supplier without a statement are left (timber from Nordholz on a fresh install)",
+      "ok": true,
+      "detail": {
+        "candidate": {
+          "sku": "BEAM-PINE-80",
+          "supplier": "S-SILESIA",
+          "quantity": 2000
+        },
+        "covered": [
+          "S-BALTIC",
+          "S-NORDHOLZ"
+        ]
+      },
+      "atMs": 89481
+    },
+    {
+      "name": "7 · BEAM-PINE-80 classified high-risk (a generic action from the IR)",
+      "ok": true,
+      "detail": "{\n  \"sku\": \"BEAM-PINE-80\",\n  \"name\": \"Pine beam 80 mm (frame)\",\n  \"unit\": \"pcs\",",
+      "atMs": 89491
+    },
+    {
+      "name": "7 · the new order PO-4434 waits for a statement",
+      "ok": true,
+      "detail": "PurchaseOrderRelease-884b504d-edcd-4385-b430-4688ed7515ae",
+      "atMs": 120299
+    },
+    {
+      "name": "7 · the buyer submits the statement in the app",
+      "ok": true,
+      "detail": 200,
+      "atMs": 120430
+    },
+    {
+      "name": "7 · PO-4434 is released after the statement arrived",
+      "ok": true,
+      "atMs": 120436
+    },
+    {
+      "name": "the tutorial page shows every step done",
+      "ok": true,
+      "detail": "24 of 24 steps done",
+      "atMs": 133532
+    }
+  ],
+  "metrics": {
+    "chapter5_live_seconds_after_merge": 3
+  },
+  "ok": true,
+  "finishedAt": "2026-11-28T17:38:57.723Z",
+  "durationMs": 133532
+}

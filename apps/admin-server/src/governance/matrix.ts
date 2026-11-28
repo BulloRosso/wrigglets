@@ -77,6 +77,12 @@ ${YAML.stringify(s)}`;
 export interface GovernanceFiles {
   tools: ToolsMatrix;
   access: AccessRules;
+  /** Approved tool definitions; null = pinning off (no tool-pins.yaml). */
+  pins: Pins | null;
+  /** Scanner rules (governance/scanner.yaml), as text for the governance server. */
+  scanner: string | null;
+  /** Session memory; null = off (no flow.yaml). */
+  flow: Flow | null;
   settings: Settings;
   /** governance/policy/** without the prefix (e.g. "tools.rego", "tools_test.rego"). */
   policies: Record<string, string>;
@@ -105,6 +111,9 @@ export function parseGovernance(files: Record<string, string>): GovernanceFiles 
   };
   const tools = normalize(parse(TOOLS_FILE, toolsSchema, { agents: {} }));
   const access = normalizeAccess(parse(ACCESS_FILE, accessSchema, { agents: {} }));
+  const pins = files[PINS_FILE] === undefined ? null : parse(PINS_FILE, pinsSchema, { pins: {} });
+  const scanner = files[SCANNER_FILE] ?? null;
+  const flow = files[FLOW_FILE] === undefined ? null : normalizeFlow(parse(FLOW_FILE, flowSchema, flowSchema.parse({})));
   const settings = parse(SETTINGS_FILE, settingsSchema, { mode: 'observe' as Mode });
   const policies: Record<string, string> = {};
   for (const [p, text] of Object.entries(files)) {
@@ -112,9 +121,9 @@ export function parseGovernance(files: Record<string, string>): GovernanceFiles 
     if (p.startsWith(POLICY_PREFIX)) {
       if (!p.endsWith('.rego')) errors.push({ path: p, message: 'only .rego files belong under governance/policy/' });
       else policies[p.slice(POLICY_PREFIX.length)] = text;
-    } else if (p !== TOOLS_FILE && p !== SETTINGS_FILE && p !== ACCESS_FILE && p !== 'governance/README.md') errors.push({ path: p, message: 'not part of the governance layout (tools.yaml, access.yaml, settings.yaml, policy/*.rego, README.md)' });
+    } else if (![TOOLS_FILE, SETTINGS_FILE, ACCESS_FILE, PINS_FILE, SCANNER_FILE, FLOW_FILE, 'governance/README.md'].includes(p)) errors.push({ path: p, message: 'not part of the governance layout (tools.yaml, access.yaml, settings.yaml, tool-pins.yaml, scanner.yaml, flow.yaml, policy/*.rego, README.md)' });
   }
-  return { tools, access, settings, policies, errors };
+  return { tools, access, pins, scanner, flow, settings, policies, errors };
 }
 
 /* --------------------------------------------------------------------------------------------- people */
@@ -350,7 +359,100 @@ export function classifyAccess(before: AccessRules, after: AccessRules, ont: Ont
   return { kind: granted.length ? 'loosen' : same && !removed.length ? 'none' : 'tighten', granted, removed };
 }
 
+/* ------------------------------------------------------------------------------------------ tool definitions */
+
+/*
+ * Approved tool definitions (OWASP ASI04, governance/tool-pins.yaml, policies/governance/supply.rego): per tool the
+ * SHA-256 fingerprint of its description and input schema as the upstream serves it, the approved description (to show
+ * what changed) and who approved it. Without the file pinning is off. Approving a definition gives access (a pull
+ * request); revoking one takes it away (applied at once). The scanner rules are governance/scanner.yaml.
+ */
+
+export const PINS_FILE = 'governance/tool-pins.yaml';
+export const SCANNER_FILE = 'governance/scanner.yaml';
+const pin = z.object({ sha256: z.string().regex(/^[0-9a-f]{64}$/), description: z.string().max(20_000).default(''), approvedBy: z.string().max(320), approvedAt: z.string().max(40) }).strict();
+export type Pin = z.infer<typeof pin>;
+export const pinsSchema = z.object({ pins: z.record(z.string().regex(/^[A-Za-z0-9_.:-]{1,200}$/), pin) }).strict();
+export type Pins = z.infer<typeof pinsSchema>;
+
+export function pinsYaml(p: Pins): string {
+  return `# Approved tool definitions (docs/governance.md, OWASP ASI04): a tool is used only in the definition approved here.
+#   sha256: fingerprint of the description and the input schema as the upstream serves them
+# A new tool, or a tool whose definition changed since approval, is denied until a person approves it.
+# Revoking an approval is applied at once; approving a definition is a pull request that an owner reviews.
+${YAML.stringify({ pins: sortObj(p.pins) }, { lineWidth: 0 })}`;
+}
+
 /** The gateway upstreams that serve every ontology action (the enterprise core's onto endpoint). */
 export function fullOntologyUpstreams(upstreams: Array<{ name: string; url: string; enabled?: boolean }>): string[] {
   return upstreams.filter((u) => /\/\/ontology-server(:\d+)?\/onto\/mcp\/?$/.test(u.url)).map((u) => u.name).sort();
+}
+
+/* ------------------------------------------------------------------------------------------ session memory */
+
+/*
+ * Session memory (governance/flow.yaml, policies/governance/flow.rego): after a task has seen data of a listed data
+ * class, its tools that send data out may not address anyone outside the internal domains. Changing it: adding data
+ * classes, sources or egress tools, or removing internal domains, tightens (applied at once); the reverse loosens (a
+ * pull request). Without the file session memory is off.
+ */
+
+export const FLOW_FILE = 'governance/flow.yaml';
+const TOOL_PATTERN = /^[A-Za-z0-9_.:*-]{1,200}$/;
+export const flowSchema = z
+  .object({
+    after: z.array(z.enum(DATA_CLASSES)).max(3).default(['confidential']),
+    internal_domains: z.array(z.string().trim().toLowerCase().regex(/^[a-z0-9.-]+\.[a-z0-9-]+$/, 'a domain such as example.com')).max(100).default([]),
+    sources: z.record(z.string().regex(TOOL_PATTERN), z.enum(DATA_CLASSES)).default({}),
+    egress: z.array(z.object({ tool: z.string().regex(TOOL_PATTERN), fields: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,40}$/)).min(1).max(10) }).strict()).max(100).default([]),
+  })
+  .strict();
+export type Flow = z.infer<typeof flowSchema>;
+
+export function normalizeFlow(f: Flow): Flow {
+  return {
+    after: DATA_CLASSES.filter((d) => f.after.includes(d)),
+    internal_domains: [...new Set(f.internal_domains.map((d) => d.toLowerCase()))].sort(),
+    sources: sortObj(f.sources),
+    egress: [...f.egress].map((e) => ({ tool: e.tool, fields: [...new Set(e.fields)].sort() })).sort((a, b) => a.tool.localeCompare(b.tool)),
+  };
+}
+
+export function flowYaml(f: Flow): string {
+  return `# Session memory (docs/governance.md): what a task may not do after it has seen confidential data.
+#   after:            data classes that mark the task when an agent reads them (ontology actions by their class)
+#   sources:          tools outside the ontology that return such data (tool pattern → data class)
+#   egress:           tools that send data out, with the argument fields that hold addresses
+#   internal_domains: recipients in these domains stay inside the company
+# In a marked task, an egress tool may not address anyone outside the internal domains.
+# Making it stricter is applied at once; making it looser is a pull request that an owner reviews.
+${YAML.stringify(normalizeFlow(f), { lineWidth: 0 })}`;
+}
+
+/** Does `after` allow anything `before` forbade? (null = session memory off) */
+export function classifyFlow(before: Flow | null, after: Flow | null): { kind: 'tighten' | 'loosen' | 'none'; loosened: string[]; tightened: string[] } {
+  const loosened: string[] = [];
+  const tightened: string[] = [];
+  if (!before && !after) return { kind: 'none', loosened, tightened };
+  if (!before) return { kind: 'tighten', loosened, tightened: ['session memory switched on'] };
+  if (!after) return { kind: 'loosen', loosened: ['session memory switched off'], tightened };
+  const b = normalizeFlow(before);
+  const a = normalizeFlow(after);
+  for (const d of b.after) if (!a.after.includes(d)) loosened.push(`${d} data no longer marks a task`);
+  for (const d of a.after) if (!b.after.includes(d)) tightened.push(`${d} data marks a task`);
+  for (const d of a.internal_domains) if (!b.internal_domains.includes(d)) loosened.push(`${d} counts as internal`);
+  for (const d of b.internal_domains) if (!a.internal_domains.includes(d)) tightened.push(`${d} no longer internal`);
+  for (const [t, dc] of Object.entries(b.sources)) if (a.sources[t] !== dc) loosened.push(`source ${t} (${dc}) removed or changed`);
+  for (const [t, dc] of Object.entries(a.sources)) if (b.sources[t] !== dc) tightened.push(`source ${t} (${dc})`);
+  for (const e of b.egress) {
+    const n = a.egress.find((x) => x.tool === e.tool);
+    if (!n) loosened.push(`egress tool ${e.tool} removed`);
+    else for (const f of e.fields) if (!n.fields.includes(f)) loosened.push(`egress field ${e.tool}.${f} removed`);
+  }
+  for (const e of a.egress) {
+    const o = b.egress.find((x) => x.tool === e.tool);
+    if (!o) tightened.push(`egress tool ${e.tool}`);
+    else for (const f of e.fields) if (!o.fields.includes(f)) tightened.push(`egress field ${e.tool}.${f}`);
+  }
+  return { kind: loosened.length ? 'loosen' : tightened.length || JSON.stringify(a) !== JSON.stringify(b) ? 'tighten' : 'none', loosened, tightened };
 }

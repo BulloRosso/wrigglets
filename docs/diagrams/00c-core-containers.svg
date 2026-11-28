@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1120" viewBox="0 0 1200 1120" font-family="Roboto, 'Segoe UI', Arial, sans-serif">
   <title>Core containers and their responsibilities: agent platform, Liquid Enterprise extension, data governance extension</title>
-  <desc>Top left: the six core containers of the agent platform (control plane, agents, tool gateway, AI gateway, identity, secret store). Top right: the Liquid Enterprise extension (Git host, compiler running in the control plane, enterprise core, database, open lake). Bottom: the data governance extension on the Agent Governance Toolkit (audit ledger, policy gate, access rules: tool matrix and ontology access; compliance checks; trust registry and tool scanner planned). The tool gateway asks the policy gate before every MCP tool call; the control plane applies the rules and reads the ledger; the rules live in the config repository on the Git host. Agents reach business data only through the tool gateway and the enterprise core.</desc>
+  <desc>Top left: the six core containers of the agent platform (control plane, agents, tool gateway, AI gateway, identity, secret store). Top right: the Liquid Enterprise extension (Git host, compiler running in the control plane, enterprise core, database, open lake). Bottom: the data governance extension on the Agent Governance Toolkit (audit ledger, policy gate, access rules: tool matrix and ontology access; compliance checks, tool scanner; trust registry planned). The tool gateway asks the policy gate before every MCP tool call; the control plane applies the rules and reads the ledger; the rules live in the config repository on the Git host. Agents reach business data only through the tool gateway and the enterprise core.</desc>
   <style>
     .t { font-size: 22px; font-weight: 600; fill: #1d2733; }
     .st { font-size: 13px; fill: #5b6777; }
@@ -233,14 +233,14 @@
   <text x="504" y="984" class="d">Key pair and trust score per agent;</text>
   <text x="504" y="1002" class="d">signed, narrowed delegation.</text>
 
-  <!-- tool scanner (planned) -->
-  <rect x="792" y="932" width="352" height="88" rx="10" class="card-p"/>
+  <!-- tool scanner -->
+  <rect x="792" y="932" width="352" height="88" rx="10" class="card"/>
   <rect x="808" y="952" width="48" height="48" rx="10" class="ib-go"/>
   <g transform="translate(814,958) scale(1.5)" class="ic-go"><circle cx="11" cy="11" r="6"/><path d="M15.5 15.5L20 20M9 11h4M11 9v4"/></g>
   <text x="872" y="962" class="h">Tool scanner</text>
-  <text x="1128" y="962" class="pl" text-anchor="end">PLANNED</text>
-  <text x="872" y="984" class="d">Flags poisoned or changed tool</text>
-  <text x="872" y="1002" class="d">definitions and injected results.</text>
+  <text x="1128" y="962" class="c">MCPSecurityScanner</text>
+  <text x="872" y="984" class="d">Pins approved tool definitions; flags</text>
+  <text x="872" y="1002" class="d">rug pulls, poisoning, impersonation.</text>
 
   <!-- note -->
   <text x="56" y="1052" class="d">Installed from the admin console on top of the data extension. Removing access applies at once; granting access is a pull request that an owner reviews.</text>

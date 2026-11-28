@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="780" viewBox="0 0 900 780" font-family="Roboto, 'Segoe UI', Arial, sans-serif">
+  <title>Session memory: confidential data does not leave the company through an agent</title>
+  <desc>Anna, who holds the role User for the agent, asks for the customers with overdue orders. The read is allowed and the gate marks her task as having seen confidential data. Then Anna asks the agent to mail the list to partner@gmail.com. The gate asks whether the recipient is outside the company: if not, the mail is sent. If it is, the gate asks whether the task is marked: if not, the mail is sent; if it is, the call is denied and the confidential data stays inside the company. The session memory carries the mark from the read to the decision about the mail.</desc>
+  <style>
+    .t { font-size: 20px; font-weight: 600; fill: #1d2733; }
+    .st { font-size: 13px; fill: #5b6777; }
+    .h { font-size: 14px; font-weight: 600; fill: #1d2733; text-anchor: middle; }
+    .d { font-size: 12px; fill: #5b6777; text-anchor: middle; }
+    .lbl { font-size: 12px; fill: #37414f; }
+    .ln { fill: none; stroke: #5b6777; stroke-width: 1.5; }
+    .mem { fill: none; stroke: #6a3fa0; stroke-width: 1.5; stroke-dasharray: 5 4; }
+    .box { fill: #f4f5f7; stroke: #9aa5b4; stroke-width: 1.2; }
+    .mark { fill: #efe7f8; stroke: #6a3fa0; stroke-width: 1.5; }
+    .q { fill: #f4f5f7; stroke: #9aa5b4; stroke-width: 1.2; }
+    .ok { fill: #e8f5e9; stroke: #2e7d32; stroke-width: 1.2; }
+    .bad { fill: #fdecea; stroke: #c62828; stroke-width: 1.5; }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b6777"/></marker>
+    <marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6a3fa0"/></marker>
+  </defs>
+  <rect width="900" height="780" fill="#ffffff"/>
+  <text x="40" y="40" class="t">Session memory</text>
+  <text x="40" y="62" class="st">What a task has seen decides where its data may go.</text>
+
+  <rect x="260" y="90" width="340" height="50" rx="8" class="box"/>
+  <text x="430" y="120" class="h">Anna asks for customers with overdue orders</text>
+  <path d="M430,140 L430,162" class="ln" marker-end="url(#a)"/>
+
+  <rect x="260" y="164" width="340" height="60" rx="8" class="box"/>
+  <text x="430" y="190" class="h">Reading customer data is allowed</text>
+  <text x="430" y="210" class="d">her role User, the tool matrix, ontology access</text>
+  <path d="M430,224 L430,246" class="ln" marker-end="url(#a)"/>
+
+  <rect x="260" y="248" width="340" height="60" rx="8" class="mark"/>
+  <text x="430" y="274" class="h" style="fill:#4a2a78">The gate marks her task</text>
+  <text x="430" y="294" class="d" style="fill:#6a3fa0">"has seen confidential data (Customer)"</text>
+  <path d="M430,308 L430,330" class="ln" marker-end="url(#a)"/>
+
+  <rect x="260" y="332" width="340" height="60" rx="8" class="box"/>
+  <text x="430" y="358" class="h">Anna asks the agent to mail the list</text>
+  <text x="430" y="378" class="d">to partner@gmail.com</text>
+  <path d="M430,392 L430,418" class="ln" marker-end="url(#a)"/>
+
+  <!-- recipient external? -->
+  <path d="M430,420 L540,470 L430,520 L320,470 Z" class="q"/>
+  <text x="430" y="475" class="h">Recipient outside?</text>
+  <path d="M540,470 L660,470" class="ln" marker-end="url(#a)"/>
+  <text x="590" y="462" class="lbl">no</text>
+  <rect x="662" y="445" width="200" height="50" rx="8" class="ok"/>
+  <text x="762" y="475" class="h" style="fill:#1b5e20">Mail is sent</text>
+  <path d="M430,520 L430,546" class="ln" marker-end="url(#a)"/>
+  <text x="440" y="538" class="lbl">yes</text>
+
+  <!-- task marked? -->
+  <path d="M430,548 L540,598 L430,648 L320,598 Z" class="q"/>
+  <text x="430" y="603" class="h">Task marked?</text>
+  <path d="M540,598 L660,598" class="ln" marker-end="url(#a)"/>
+  <text x="590" y="590" class="lbl">no</text>
+  <rect x="662" y="573" width="200" height="50" rx="8" class="ok"/>
+  <text x="762" y="597" class="h" style="fill:#1b5e20">Mail is sent</text>
+  <text x="762" y="614" class="d">nothing confidential seen</text>
+  <path d="M430,648 L430,676" class="ln" marker-end="url(#a)"/>
+  <text x="440" y="668" class="lbl">yes</text>
+
+  <rect x="260" y="678" width="340" height="62" rx="8" class="bad"/>
+  <text x="430" y="704" class="h" style="fill:#b71c1c">Denied</text>
+  <text x="430" y="724" class="d" style="fill:#b71c1c">confidential data stays inside the company</text>
+
+  <!-- session memory carries the mark -->
+  <path d="M260,278 L200,278 L200,598 L318,598" class="mem" marker-end="url(#m)"/>
+  <text x="80" y="440" class="lbl" style="fill:#6a3fa0">session memory</text>
+  <text x="80" y="456" class="lbl" style="fill:#6a3fa0">(per task, 12 h)</text>
+</svg>

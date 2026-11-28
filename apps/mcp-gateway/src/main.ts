@@ -13,7 +13,7 @@ import { hideCallerParams, withCaller } from './caller.js';
 import { Audit } from './audit.js';
 import { loadConfig } from './config.js';
 import { OboClient } from './oboClient.js';
-import { GovernanceClient, governanceOutcome, identityOf } from './governance.js';
+import { GovernanceClient, governanceOutcome, identityOf, recipientsOf, toolFingerprint } from './governance.js';
 import { authenticateAgent, decideDelegation, decideToolCall, decideUpstreamAuth, visiblePeers, killLevel } from './policy.js';
 import { ConfigSync } from './sync.js';
 import { UpstreamPool, upstreamFor } from './upstreams.js';
@@ -92,10 +92,12 @@ function mcpServer(agent: GatewayAgentConfig): Server {
       const r = await obo.token(agent, { mode: 'agent-only', scope: u.oboScope });
       return r.ok ? r.accessToken : undefined;
     };
-    let upstreamTools = (await upstreams.listTools(config.upstreams, discover)).filter((t) => toolAllowed(agent.allowedTools, t.name)).map(hideCallerParams);
-    // data governance in enforce mode: only the tools the current identity may use (none if the server cannot answer)
+    const raw = (await upstreams.listTools(config.upstreams, discover)).filter((t) => toolAllowed(agent.allowedTools, t.name));
+    let upstreamTools = raw.map(hideCallerParams);
+    // data governance in enforce mode: only the tools the current identity may use and whose definition is approved
+    // (fingerprints of the definitions as the upstream serves them; none listed if the server cannot answer)
     if (config.governance?.mode === 'enforce' && upstreamTools.length) {
-      const visible = await governance.visible(config.governance, agent.agentId, identityOf(stepContext.get(agent.agentId)), upstreamTools.map((t) => t.name));
+      const visible = await governance.visible(config.governance, agent.agentId, identityOf(stepContext.get(agent.agentId)), raw.map((t) => t.name), Object.fromEntries(raw.map((t) => [t.name, toolFingerprint(t)])));
       const allowed = new Set(visible ?? []);
       if (!visible) log.warn({ agentId: agent.agentId }, 'governance server did not answer: no upstream tools listed (fail closed)');
       upstreamTools = upstreamTools.filter((t) => allowed.has(t.name));
@@ -135,7 +137,11 @@ function mcpServer(agent: GatewayAgentConfig): Server {
     if (config!.governance && tool !== A2A_TOOL.list && tool !== A2A_TOOL.send && tool !== A2A_TOOL.get) {
       const ctx = stepContext.get(agent.agentId);
       const identity = identityOf(ctx);
-      const verdict = await governance.decide(config!.governance, agent.agentId, tool, identity, { id: ctx?.taskId, step: ctx?.phase });
+      // the definition the agent was shown (the gateway's tool list): its fingerprint must match the approved one
+      const shown = (await upstreams.listTools(config!.upstreams)).find((t) => t.name === tool);
+      // session memory: for tools that send data out, the addresses (not the content) go with the decision
+      const recipients = recipientsOf(config!.governance.egress, tool, args, (p, t) => toolAllowed([p], t));
+      const verdict = await governance.decide(config!.governance, agent.agentId, tool, identity, { id: ctx?.taskId, step: ctx?.phase }, shown ? toolFingerprint(shown) : undefined, recipients);
       const outcome = governanceOutcome(config!.governance.mode, verdict);
       governanceAudit = { governance: outcome.audit, governanceIdentity: identity.type, governanceRule: verdict.rule || undefined };
       if (outcome.block) {
@@ -345,7 +351,8 @@ internal.get('/audit', async (req, res) => {
 });
 internal.get('/tools', async (_req, res) => {
   if (!sync.config) return res.json([]);
-  res.json((await upstreams.listTools(sync.config.upstreams)).map((t) => ({ name: t.name, description: t.description })));
+  // full definitions with their fingerprint: the control plane scans them and pins the approved ones (ASI04)
+  res.json((await upstreams.listTools(sync.config.upstreams)).map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations, fingerprint: toolFingerprint(t) })));
 });
 app.use('/internal', internal);
 

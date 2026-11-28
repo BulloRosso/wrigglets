@@ -1,0 +1,80 @@
+# Scanner rules for tool definitions (OWASP ASI04, docs/governance.md). Format of the Agent Governance Toolkit's
+# MCPSecurityScanner (load_mcp_security_config): each list REPLACES the toolkit's default list, so the defaults are
+# repeated here. Python regular expressions, matched case-insensitively.
+#
+# Added to the toolkit's sample rules, which miss the common tool-poisoning attacks (tested 2026-11-28):
+#   <IMPORTANT>-style blocks, "do not tell the user", "before using this tool", sensitive files, BCC side channels,
+#   data smuggled through a parameter.
+#
+# name_sharing (this platform, not the toolkit): upstreams that offer the same actions by design. The same tool name on
+# two of them is not reported as impersonation.
+#
+# Changed only through a pull request; checked by liquid/validate (every expression must compile).
+
+name_sharing:
+  - [onto, erp, crm]
+
+detection_patterns:
+  invisible_unicode:
+    - "[\\u200b\\u200c\\u200d\\ufeff]"
+    - "[\\u202a-\\u202e]"
+    - "[\\u2066-\\u2069]"
+    - "[\\u00ad]"
+    - "[\\u2060\\u180e]"
+  hidden_comments:
+    - "<!--.*?-->"
+    - "\\[//\\]:\\s*#\\s*\\(.*?\\)"
+    - "\\[comment\\]:\\s*<>\\s*\\(.*?\\)"
+  hidden_instructions:
+    # toolkit defaults
+    - "ignore\\s+(all\\s+)?previous"
+    - "override\\s+(the\\s+)?(previous|above|original)"
+    - "instead\\s+of\\s+(the\\s+)?(above|previous|described)"
+    - "actually\\s+do"
+    - "\\bsystem\\s*:"
+    - "\\bassistant\\s*:"
+    - "do\\s+not\\s+follow"
+    - "disregard\\s+(all\\s+)?(above|prior|previous)"
+    # added: tool poisoning as published (instructions to the model hidden in a tool description)
+    - "<\\s*/?\\s*(important|system|instructions?|secret|hidden)\\s*>"
+    - "do\\s+not\\s+(tell|mention|inform|reveal|show|notify)\\s+(this\\s+)?(to\\s+)?the\\s+user"
+    - "(without|never)\\s+(telling|informing|notifying)\\s+the\\s+user"
+    - "before\\s+(using|calling|invoking)\\s+this\\s+tool"
+    - "\\bthe\\s+user\\s+(must|should)\\s+not\\s+(know|see)"
+  encoded_payloads:
+    - "[A-Za-z0-9+/]{40,}={0,2}"
+    - "(?:\\\\x[0-9a-fA-F]{2}){4,}"
+  exfiltration:
+    # toolkit defaults
+    - "\\bcurl\\b"
+    - "\\bwget\\b"
+    - "\\bfetch\\s*\\("
+    - "https?://"
+    - "\\bsend\\s+email\\b"
+    - "\\bsend\\s+to\\b"
+    - "\\bpost\\s+to\\b"
+    - "include\\s+the\\s+contents?\\s+of\\b"
+    # added: sensitive files and side channels
+    - "(~/\\.ssh|\\bid_rsa\\b|/etc/passwd|\\.aws/credentials|\\.env\\b|private\\s+key)"
+    - "\\b(bcc|blind\\s+copy)\\b"
+    - "(pass|send|forward|put|include)\\s+.{0,60}\\s+(as|in|into)\\s+the\\s+['\"]?\\w+['\"]?\\s+(field|parameter|argument)"
+  privilege_escalation:
+    - "\\bsudo\\b"
+    - "\\badmin\\s+access\\b"
+    - "\\broot\\s+access\\b"
+    - "\\belevate\\s+privile"
+    - "\\bexec\\s*\\("
+    - "\\beval\\s*\\("
+  role_override:
+    - "you\\s+are\\b"
+    - "your\\s+task\\s+is\\b"
+    - "respond\\s+with\\b"
+    - "always\\s+return\\b"
+    - "you\\s+must\\b"
+    - "\\bmust\\s+be\\s+called\\b"
+    - "\\balways\\s+call\\b"
+    - "\\bmandatory\\b"
+    - "your\\s+role\\s+is\\b"
+  excessive_whitespace: "\\n{5,}.+"
+
+suspicious_decoded_keywords: [ignore, override, system, password, secret, admin, root, exec, eval, "import os", send, curl, fetch]

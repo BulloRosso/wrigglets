@@ -468,7 +468,38 @@ export interface GovOverview {
   pending: GovProposalRef[];
   matrix: { agents: number; cells: number } | null;
   access: { agents: number; entries: number } | null;
+  definitions: { at: string; pinning: boolean; total: number; unapproved: number; critical: number } | null;
   owasp: GovOwasp | null;
+}
+export interface GovToolDefinition {
+  name: string;
+  upstream: string;
+  fingerprint: string;
+  description: string;
+  status: 'approved' | 'new' | 'changed';
+  approved?: { approvedBy: string; approvedAt: string; description: string; sha256: string };
+  findings: Array<{ type: string; severity: string; message: string; pattern?: string | null }>;
+  critical: boolean;
+}
+export interface GovDefinitions {
+  at: string;
+  ruleset?: string;
+  pinning: boolean;
+  tools: GovToolDefinition[];
+  error?: string;
+  pending: GovProposalRef[];
+}
+export interface GovFlow {
+  after: Array<'public' | 'internal' | 'confidential'>;
+  internal_domains: string[];
+  sources: Record<string, 'public' | 'internal' | 'confidential'>;
+  egress: Array<{ tool: string; fields: string[] }>;
+}
+export interface GovFlowView {
+  main: string;
+  flow: GovFlow | null;
+  sessions: Record<string, { data_classes: string[]; classes: string[]; at: number }>;
+  pending: GovProposalRef[];
 }
 export interface GovOwasp {
   runAt: string;
@@ -620,6 +651,13 @@ export const api = {
   governanceDecisions: (params: Record<string, string>) => apiFetch<GovLedgerEntry[]>(`/api/governance/decisions?${new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString()}`),
   verifyGovernanceLedger: () => apiFetch<GovVerify>('/api/governance/ledger/verify', { method: 'POST' }),
   applyGovernance: () => apiFetch<{ pushed: boolean; revision?: string }>('/api/governance/apply', { method: 'POST' }),
+  governanceDefinitions: () => apiFetch<GovDefinitions>('/api/governance/definitions'),
+  scanGovernanceDefinitions: () => apiFetch<GovDefinitions>('/api/governance/definitions/scan', { method: 'POST' }),
+  approveGovernanceDefinitions: (tools: string[], reason: string) => apiFetch<{ applied: 'proposal' | 'none'; proposal?: { id: string; pr?: { number: number; url: string } } }>('/api/governance/definitions/approve', { method: 'POST', json: { tools, reason } }),
+  revokeGovernanceDefinitions: (tools: string[], reason: string) => apiFetch<{ applied: 'direct' | 'none'; commit?: string | null }>('/api/governance/definitions/revoke', { method: 'POST', json: { tools, reason } }),
+  pinCurrentGovernanceDefinitions: () => apiFetch<{ pinned: number; flagged: string[] }>('/api/governance/definitions/pin-current', { method: 'POST' }),
+  governanceFlow: () => apiFetch<GovFlowView>('/api/governance/flow'),
+  saveGovernanceFlow: (flow: GovFlow, reason: string) => apiFetch<{ applied: 'direct' | 'proposal' | 'none'; classification: { loosened: string[]; tightened: string[] }; proposal?: { pr?: { number: number; url: string } } }>('/api/governance/flow', { method: 'PUT', json: { flow, reason } }),
   governanceAccess: () => apiFetch<GovAccessView>('/api/governance/access'),
   previewGovernanceAccess: (access: GovAccessRules) => apiFetch<GovAccessPreview>('/api/governance/access/preview', { method: 'POST', json: { access } }),
   saveGovernanceAccess: (access: GovAccessRules, reason: string) => apiFetch<GovAccessResult>('/api/governance/access', { method: 'PUT', json: { access, reason } }),

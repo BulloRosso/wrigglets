@@ -12,7 +12,7 @@ import logging
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -21,6 +21,7 @@ from .config import Settings
 from .gate import Gate
 from .ledger import Ledger
 from .opa_runtime import OpaRuntime, find_opa
+from .scanner import load_rules, scan
 
 log = logging.getLogger("governance")
 
@@ -44,12 +45,20 @@ class ToolDecisionIn(BaseModel):
     tool: str = Field(pattern=TOOL)
     identity: Identity = Identity()
     task: Task | None = None
+    fingerprint: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    recipients: list[Annotated[str, Field(max_length=320)]] = Field(default_factory=list, max_length=50)
 
 
 class VisibleIn(BaseModel):
     agent: str = Field(pattern=AGENT)
     identity: Identity = Identity()
     tools: list[str] = Field(max_length=2000)
+    fingerprints: dict[str, str] = Field(default_factory=dict)
+
+
+class ScanIn(BaseModel):
+    tools: list[dict[str, Any]] = Field(max_length=2000)
+    rules: str | None = Field(default=None, max_length=200_000)
 
 
 class BundleIn(BaseModel):
@@ -76,7 +85,7 @@ def create_app(settings: Settings) -> FastAPI:
     state_file = settings.data_dir / "bundle.json"
     opa = OpaRuntime(find_opa(settings.opa_bin), settings.opa_addr)
     ledger = Ledger(settings.data_dir / "audit", settings.ledger_key, settings.ledger_max_bytes)
-    gate = Gate(opa.url, ledger)
+    gate = Gate(opa.url, ledger, settings.data_dir)
     meta: dict[str, Any] = {"appliedAt": None, "configRevision": None, "policies": []}
 
     def apply(bundle: dict[str, Any]) -> None:
@@ -118,11 +127,11 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.post("/v1/decide/tool", dependencies=[decider])
     def decide_tool(body: ToolDecisionIn) -> dict[str, Any]:
-        return gate.decide_tool(body.agent, body.tool, body.identity.model_dump(), body.task.model_dump() if body.task else None)
+        return gate.decide_tool(body.agent, body.tool, body.identity.model_dump(), body.task.model_dump() if body.task else None, fingerprint=body.fingerprint, recipients=body.recipients)
 
     @app.post("/v1/visible/tools", dependencies=[decider])
     def visible(body: VisibleIn) -> dict[str, Any]:
-        return gate.visible_tools(body.agent, body.identity.model_dump(), body.tools)
+        return gate.visible_tools(body.agent, body.identity.model_dump(), body.tools, body.fingerprints)
 
     @app.put("/v1/bundle", dependencies=[admin])
     def put_bundle(body: BundleIn) -> dict[str, Any]:
@@ -166,6 +175,28 @@ def create_app(settings: Settings) -> FastAPI:
             raise HTTPException(422, str(e)) from e
         return {"decisions": out or []}
 
+    @app.post("/v1/scan/tools", dependencies=[admin])
+    def scan_tools(body: ScanIn) -> dict[str, Any]:
+        """Findings of the toolkit's MCPSecurityScanner for the given definitions under the given rule set."""
+        try:
+            return scan(body.tools, body.rules)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+
+    @app.post("/v1/scan/validate", dependencies=[admin])
+    def scan_validate(body: ScanIn) -> dict[str, Any]:
+        """Does the rule set load (every expression compiles)? For liquid/validate."""
+        try:
+            _cfg, groups, ruleset = load_rules(body.rules)
+            return {"ok": True, "ruleset": ruleset, "name_sharing": [sorted(g) for g in groups]}
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
+
+    @app.get("/v1/sessions", dependencies=[admin])
+    def sessions() -> dict[str, Any]:
+        """Session memory: what each task has seen (for the console)."""
+        return gate.sessions.list()
+
     @app.get("/v1/audit", dependencies=[admin])
     def audit(
         limit: int = Query(200, ge=1, le=2000),
@@ -188,7 +219,7 @@ def create_app(settings: Settings) -> FastAPI:
     @app.post("/v1/events", dependencies=[admin])
     def event(body: dict[str, Any]) -> dict[str, Any]:
         """Entries written by the control plane (for example a matrix change proposed for review)."""
-        allowed = {"rules_change_proposed", "rules_change_committed", "mode_change_requested", "owasp_evidence"}
+        allowed = {"rules_change_proposed", "rules_change_committed", "mode_change_requested", "owasp_evidence", "tool_scan"}
         et = str(body.get("event_type", ""))
         if et not in allowed:
             raise HTTPException(400, f"event_type must be one of {sorted(allowed)}")

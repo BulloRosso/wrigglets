@@ -5,6 +5,16 @@ import type { ConfigRepoService, Check, Proposal } from '../liquid/configRepo.js
 import {
   ACCESS_FILE,
   GOV_PREFIX,
+  PINS_FILE,
+  SCANNER_FILE,
+  FLOW_FILE,
+  classifyFlow,
+  flowSchema,
+  flowYaml,
+  normalizeFlow,
+  type Flow,
+  pinsYaml,
+  type Pins,
   POLICY_PREFIX,
   SETTINGS_FILE,
   TOOLS_FILE,
@@ -56,7 +66,7 @@ export interface GovernanceDeps {
   repo: Pick<ConfigRepoService, 'appliedFiles' | 'commitFiles' | 'propose' | 'list' | 'initialized' | 'status' | 'beginEdit' | 'endEdit' | 'capture'> & { git: Pick<ConfigRepoService['git'], 'rev' | 'files'> };
   users: () => Promise<User[]>;
   agentIds: () => string[];
-  gateway: { allowedTools(agentId: string): string[]; allAllowedTools: Record<string, string[]>; setAllowedTools(agentId: string, patterns: string[]): Promise<void>; push(): Promise<void>; tools(): Promise<Array<{ name: string; description?: string }>> };
+  gateway: { allowedTools(agentId: string): string[]; allAllowedTools: Record<string, string[]>; setAllowedTools(agentId: string, patterns: string[]): Promise<void>; push(): Promise<void>; tools(): Promise<Array<{ name: string; description?: string; inputSchema?: unknown; fingerprint?: string }>> };
   /** Seed policies of this version (policies/governance in the image). */
   seedPolicyDir: string;
   /** Classes and actions of the ontology in force (the enterprise core's policy data). */
@@ -81,6 +91,8 @@ interface LocalState {
   derivedFrom?: string;
   /** Mode of the last applied rules: the gateway keeps it across a control-plane restart (no fail-open gap). */
   mode?: Mode;
+  /** Egress tools of the last applied session memory, for the same reason. */
+  egress?: Array<{ tool: string; fields: string[] }>;
 }
 
 const ONTOLOGY_TTL_MS = 15_000;
@@ -101,6 +113,27 @@ export interface ChangeResult {
 }
 
 const PEOPLE_TTL_MS = 30_000;
+const SCAN_EVERY_MS = 60_000;
+
+/** One tool as the last scan saw it (OWASP ASI04). */
+export interface ToolScanEntry {
+  name: string;
+  upstream: string;
+  fingerprint: string;
+  description: string;
+  /** approved: pinned in this definition; new: no pin; changed: pinned, but the definition is different now. */
+  status: 'approved' | 'new' | 'changed';
+  approved?: { approvedBy: string; approvedAt: string; description: string; sha256: string };
+  findings: Array<{ type: string; severity: string; message: string; pattern?: string | null }>;
+  critical: boolean;
+}
+export interface ToolScan {
+  at: string;
+  ruleset?: string;
+  pinning: boolean;
+  tools: ToolScanEntry[];
+  error?: string;
+}
 
 export class GovernanceService {
   private applied?: GovernanceFiles & { configRevision: string | null };
@@ -112,6 +145,9 @@ export class GovernanceService {
   private ontologyAt = 0;
   private local: LocalState = { derived: {} };
   private readonly stateFile: string;
+  private lastScan?: ToolScan;
+  private scanRevision?: string | null;
+  private scanSignature?: string;
 
   constructor(private readonly d: GovernanceDeps) {
     this.stateFile = path.join(d.dataDir, 'admin', 'governance.json');
@@ -184,12 +220,13 @@ export class GovernanceService {
     return { ...parseGovernance(files), configRevision };
   }
 
-  private dataOf(tools: ToolsMatrix, access: AccessRules, people: ReturnType<typeof peopleIndex>, ontology: OntologyData) {
-    return { tools, access, people, ontology, agents: this.d.agentIds().sort() };
+  private dataOf(tools: ToolsMatrix, access: AccessRules, people: ReturnType<typeof peopleIndex>, ontology: OntologyData, pins: Pins | null, flow: Flow | null = null) {
+    // pins as the policy needs them (tool → fingerprint); null = pinning off; flow null = session memory off
+    return { tools, access, people, ontology, pins: pins ? Object.fromEntries(Object.entries(pins.pins).map(([k, v]) => [k, v.sha256])) : null, flow, agents: this.d.agentIds().sort() };
   }
 
   private bundleOf(g: GovernanceFiles & { configRevision: string | null }, people: ReturnType<typeof peopleIndex>, ontology: OntologyData, by?: string) {
-    const data = this.dataOf(g.tools, g.access, people, ontology);
+    const data = this.dataOf(g.tools, g.access, people, ontology, g.pins, g.flow);
     const policies = Object.fromEntries(Object.entries(g.policies).sort(([a], [b]) => a.localeCompare(b)));
     const revision = sha(JSON.stringify({ data, policies, mode: g.settings.mode })).slice(0, 16);
     return { revision, configRevision: g.configRevision ?? undefined, mode: g.settings.mode, by, data, policies };
@@ -212,9 +249,12 @@ export class GovernanceService {
     }
     const modeChanged = this.applied?.settings.mode !== g.settings.mode;
     this.applied = g;
-    if (this.local.mode !== g.settings.mode) {
+    const egressChanged = JSON.stringify(this.local.egress ?? []) !== JSON.stringify(g.flow?.egress ?? []);
+    if (this.local.mode !== g.settings.mode || egressChanged) {
       this.local.mode = g.settings.mode;
+      this.local.egress = g.flow?.egress ?? [];
       await this.persist();
+      if (egressChanged) await this.d.gateway.push();
     }
     const bundle = this.bundleOf(g, await this.peopleNow(), ontology, by);
     const serverRevision = await this.health()
@@ -235,6 +275,7 @@ export class GovernanceService {
     } else if (!this.pushed) this.pushed = { revision: bundle.revision, at: new Date().toISOString() };
     await this.syncAllowLists(g.tools);
     if (modeChanged || pushed) await this.d.gateway.push();
+    await this.scanTools(false).catch((err: Error) => this.d.log.warn({ err: err.message }, 'tool definition scan failed'));
     return { pushed, revision: bundle.revision };
   }
 
@@ -271,7 +312,7 @@ export class GovernanceService {
     // right after a restart the rules are not read yet: the mode last applied holds (never a fail-open gap)
     const mode = this.applied?.settings.mode ?? this.local.mode;
     if (!this.d.installed() || !mode || mode === 'off') return undefined;
-    return { url: GOVERNANCE_URL, tokenRef: this.d.tokenRef, mode, revision: this.pushed?.revision };
+    return { url: GOVERNANCE_URL, tokenRef: this.d.tokenRef, mode, revision: this.pushed?.revision, egress: this.applied?.flow?.egress ?? this.local.egress };
   }
 
   /* ------------------------------------------------------------------------------------- OWASP evidence */
@@ -295,7 +336,10 @@ export class GovernanceService {
 
   private async seedPolicies(): Promise<Record<string, string>> {
     const out: Record<string, string> = {};
-    for (const f of (await readdir(this.d.seedPolicyDir).catch(() => [] as string[])).filter((x) => x.endsWith('.rego')).sort()) out[`${POLICY_PREFIX}${f}`] = await readFile(path.join(this.d.seedPolicyDir, f), 'utf8');
+    const names = await readdir(this.d.seedPolicyDir).catch(() => [] as string[]);
+    for (const f of names.filter((x) => x.endsWith('.rego')).sort()) out[`${POLICY_PREFIX}${f}`] = await readFile(path.join(this.d.seedPolicyDir, f), 'utf8');
+    // the scanner rules for tool definitions are reviewed like the policies
+    if (names.includes('scanner.yaml')) out[SCANNER_FILE] = await readFile(path.join(this.d.seedPolicyDir, 'scanner.yaml'), 'utf8');
     return out;
   }
 
@@ -308,9 +352,25 @@ export class GovernanceService {
     if (have[TOOLS_FILE] === undefined) changes[TOOLS_FILE] = toolsYaml(seedFromAllowLists(this.d.gateway.allAllowedTools));
     if (have[ACCESS_FILE] === undefined) changes[ACCESS_FILE] = accessYaml({ agents: {} }); // no restrictions: today's behaviour
     if (have[SETTINGS_FILE] === undefined) changes[SETTINGS_FILE] = settingsYaml({ mode: 'observe' });
+    // session memory: confidential data marks a task; internal = the e-mail domains of the platform's people
+    if (have[FLOW_FILE] === undefined) {
+      const domains = [...new Set((await this.d.users().catch(() => [])).map((u) => u.email.split('@')[1]?.toLowerCase()).filter((x): x is string => !!x && /^[a-z0-9.-]+\.[a-z0-9-]+$/.test(x)))];
+      changes[FLOW_FILE] = flowYaml({ after: ['confidential'], internal_domains: domains, sources: {}, egress: [] });
+    }
     const seed = await this.seedPolicies();
     for (const [p, text] of Object.entries(seed)) if (have[p] === undefined) changes[p] = text;
     const out: string[] = [];
+    // trust on first use: the tool definitions of the running platform become the approved ones (ASI04)
+    if (have[PINS_FILE] === undefined) {
+      const pins = await this.currentPins('install (trust on first use)', changes[SCANNER_FILE] ?? have[SCANNER_FILE] ?? null).catch((err: Error) => {
+        out.push(`tool definitions not pinned yet: ${err.message}`);
+        return undefined;
+      });
+      if (pins) {
+        changes[PINS_FILE] = pinsYaml(pins.pins);
+        out.push(`${Object.keys(pins.pins.pins).length} tool definitions pinned on first use${pins.flagged.length ? ` (scanner findings to review: ${pins.flagged.join(', ')})` : ''}`);
+      }
+    }
     if (Object.keys(changes).length) {
       await this.d.repo.commitFiles(by, `governance: initial rules (${Object.keys(changes).sort().join(', ')})`, changes);
       out.push(`governance files added: ${Object.keys(changes).sort().join(', ')}`);
@@ -323,6 +383,169 @@ export class GovernanceService {
       out.push(`policy update proposed for review: ${p.id}${p.pr ? ` (pull request #${p.pr.number})` : ''}`);
     }
     return out.length ? out.join('; ') : 'governance files present and current in the config repository';
+  }
+
+  /* ------------------------------------------------------------------------------------- tool definitions (ASI04) */
+
+  /** Scanner findings for the given definitions under a rule set (the toolkit's MCPSecurityScanner on the server). */
+  private async scanWith(tools: Array<{ name: string; description?: string; inputSchema?: unknown }>, rules: string | null) {
+    return this.call<{ ruleset: string; findings: Record<string, ToolScanEntry['findings']> }>('POST', '/v1/scan/tools', { tools: tools.map((t) => ({ name: t.name, description: t.description ?? '', inputSchema: t.inputSchema ?? {} })), rules });
+  }
+
+  /** Every current definition pinned (trust on first use). Refuses an empty tool list: that would block every tool. */
+  private async currentPins(approvedBy: string, rules: string | null): Promise<{ pins: Pins; flagged: string[] }> {
+    await this.d.gateway.push(); // fresh definitions, not the gateway's 60 s cache
+    const tools = (await this.d.gateway.tools()).filter((t) => t.fingerprint);
+    if (!tools.length) throw new Error('the gateway reports no tools');
+    const scan = await this.scanWith(tools, rules).catch(() => undefined);
+    const at = new Date().toISOString();
+    return {
+      pins: { pins: Object.fromEntries(tools.map((t) => [t.name, { sha256: t.fingerprint!, description: t.description ?? '', approvedBy, approvedAt: at }])) },
+      flagged: Object.entries(scan?.findings ?? {})
+        .filter(([, f]) => f.some((x) => x.severity === 'critical'))
+        .map(([n]) => n),
+    };
+  }
+
+  /** Compares the gateway's live definitions with the approved ones and scans them. Every 60 s, or at once with force. */
+  async scanTools(force = true): Promise<ToolScan> {
+    const g = this.applied ?? (await this.readApplied());
+    // reuse a recent scan only while the applied rules are the same (a merged approval must show at once)
+    if (!force && this.lastScan && this.scanRevision === g.configRevision && Date.now() - Date.parse(this.lastScan.at) < SCAN_EVERY_MS) return this.lastScan;
+    this.scanRevision = g.configRevision;
+    if (force) await this.d.gateway.push(); // the gateway drops its tool cache and asks the upstreams again
+    const tools = (await this.d.gateway.tools()).filter((t) => t.fingerprint);
+    let findings: Record<string, ToolScanEntry['findings']> = {};
+    let ruleset: string | undefined;
+    let error: string | undefined;
+    try {
+      const r = await this.scanWith(tools, g.scanner);
+      findings = r.findings;
+      ruleset = r.ruleset;
+    } catch (err) {
+      error = (err as Error).message;
+    }
+    const pins = g.pins?.pins ?? {};
+    const entries: ToolScanEntry[] = tools.map((t) => {
+      const p = pins[t.name];
+      const f = findings[t.name] ?? [];
+      return {
+        name: t.name,
+        upstream: t.name.split('__')[0]!,
+        fingerprint: t.fingerprint!,
+        description: t.description ?? '',
+        status: !g.pins ? 'approved' : !p ? 'new' : p.sha256 === t.fingerprint ? 'approved' : 'changed',
+        approved: p ? { approvedBy: p.approvedBy, approvedAt: p.approvedAt, description: p.description, sha256: p.sha256 } : undefined,
+        findings: f,
+        critical: f.some((x) => x.severity === 'critical'),
+      };
+    });
+    this.lastScan = { at: new Date().toISOString(), ruleset, pinning: !!g.pins, tools: entries.sort((a, b) => a.name.localeCompare(b.name)), error };
+    // a ledger entry when what needs attention changed (new or changed definitions, critical findings)
+    const attention = entries
+      .filter((e) => e.status !== 'approved' || e.critical)
+      .map((e) => `${e.name}:${e.status}${e.critical ? ':critical' : ''}`)
+      .sort();
+    const signature = attention.join(',');
+    if (this.scanSignature !== undefined && signature !== this.scanSignature) await this.event('tool_scan', 'system', 'tool definitions', { attention, ruleset, scanned: entries.length });
+    this.scanSignature = signature;
+    return this.lastScan;
+  }
+
+  async definitions() {
+    const scan = await this.scanTools(false);
+    return { ...scan, pending: this.pendingProposals().filter((p) => p.paths.includes(PINS_FILE)).map((p) => ({ id: p.id, title: p.title, pr: p.pr, createdAt: p.createdAt })) };
+  }
+
+  /** Approving definitions gives access: a pull request listing the scanner's findings for the reviewer. */
+  async approveDefinitions(by: string, names: string[], reason: string) {
+    const m = await this.mainGovernance();
+    if (!m.pins) throw new GovernanceError(409, 'pinning is not active: pin the current definitions first');
+    const scan = await this.scanTools(true);
+    const pins: Pins = structuredClone(m.pins);
+    const approved: ToolScanEntry[] = [];
+    for (const n of names) {
+      const e = scan.tools.find((t) => t.name === n);
+      if (!e) throw new GovernanceError(404, `the gateway does not offer ${n}`);
+      if (pins.pins[n]?.sha256 === e.fingerprint) continue;
+      pins.pins[n] = { sha256: e.fingerprint, description: e.description, approvedBy: by, approvedAt: new Date().toISOString() };
+      approved.push(e);
+    }
+    if (!approved.length) return { applied: 'none' as const };
+    const critical = approved.filter((e) => e.critical);
+    if (critical.length && reason.trim().length < 10) throw new GovernanceError(400, `the scanner reports critical findings for ${critical.map((e) => e.name).join(', ')}: give a reason (at least 10 characters) for the reviewer`);
+    const lines = approved.map((e) =>
+      [
+        `- ${e.name} (${e.status === 'changed' ? 'changed definition' : 'new tool'}, fingerprint ${e.fingerprint.slice(0, 12)}…)`,
+        ...(e.findings.length ? e.findings.map((f) => `  - scanner ${f.severity}: ${f.message}`) : ['  - scanner: no findings']),
+        ...(e.status === 'changed' && e.approved ? [`  - approved description was: ${e.approved.description.slice(0, 300)}`] : []),
+        `  - description now: ${e.description.slice(0, 600)}`,
+      ].join('\n'),
+    );
+    const p = await this.d.repo.propose({
+      title: `Tool definitions: approve ${approved.map((e) => e.name).join(', ')}`.slice(0, 140),
+      reason: `${reason || 'Approved in the admin console.'}\n\n${lines.join('\n')}`,
+      changes: [{ path: PINS_FILE, content: pinsYaml(pins) }],
+      author: { kind: 'person', id: by },
+    });
+    await this.event('rules_change_proposed', by, 'tool definitions', { proposal: p.id, pr: p.pr?.url, tools: approved.map((e) => e.name), critical: critical.map((e) => e.name), reason });
+    return { applied: 'proposal' as const, proposal: { id: p.id, title: p.title, pr: p.pr, validation: p.validation } };
+  }
+
+  /** Revoking approvals takes access away: committed at once. */
+  async revokeDefinitions(by: string, names: string[], reason: string) {
+    const m = await this.mainGovernance();
+    if (!m.pins) throw new GovernanceError(409, 'pinning is not active');
+    const pins: Pins = structuredClone(m.pins);
+    const removed = names.filter((n) => pins.pins[n] && delete pins.pins[n]);
+    if (!removed.length) return { applied: 'none' as const };
+    const commit = await this.d.repo.commitFiles(by, `governance: tool definitions revoked (${removed.join(', ')})${reason ? ` — ${reason.slice(0, 120)}` : ''}`, { [PINS_FILE]: pinsYaml(pins) });
+    await this.event('rules_change_committed', by, 'tool definitions', { commit, revoked: removed, reason });
+    await this.tick(by);
+    return { applied: 'direct' as const, commit };
+  }
+
+  /** Switches pinning on with every current definition approved (trust on first use): only tightens. */
+  async pinCurrent(by: string) {
+    const m = await this.mainGovernance();
+    if (m.pins) throw new GovernanceError(409, 'pinning is already active');
+    const r = await this.currentPins(by, m.scanner);
+    const commit = await this.d.repo.commitFiles(by, `governance: pin the current tool definitions (${Object.keys(r.pins.pins).length})`, { [PINS_FILE]: pinsYaml(r.pins) });
+    await this.event('rules_change_committed', by, 'tool definitions', { commit, pinned: Object.keys(r.pins.pins).length, flagged: r.flagged });
+    await this.tick(by);
+    return { applied: 'direct' as const, commit, pinned: Object.keys(r.pins.pins).length, flagged: r.flagged };
+  }
+
+  /* ------------------------------------------------------------------------------------- session memory */
+
+  async flow() {
+    const m = await this.mainGovernance();
+    const sessions = await this.call<Record<string, { data_classes: string[]; classes: string[]; at: number }>>('GET', '/v1/sessions').catch(() => ({}));
+    return { main: m.main, flow: m.flow, sessions, pending: this.pendingProposals().filter((p) => p.paths.includes(FLOW_FILE)).map((p) => ({ id: p.id, title: p.title, pr: p.pr, createdAt: p.createdAt })) };
+  }
+
+  /** New session-memory rules: stricter is committed at once, looser becomes a pull request. */
+  async changeFlow(by: string, next: Flow, reason: string) {
+    const parsed = flowSchema.safeParse(next);
+    if (!parsed.success) throw new GovernanceError(400, parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+    const candidate = normalizeFlow(parsed.data);
+    const m = await this.mainGovernance();
+    const c = classifyFlow(m.flow, candidate);
+    if (c.kind === 'none') return { applied: 'none' as const, classification: c };
+    if (c.kind === 'tighten') {
+      const commit = await this.d.repo.commitFiles(by, `governance: session memory stricter (${c.tightened.slice(0, 4).join('; ')})${reason ? ` — ${reason.slice(0, 120)}` : ''}`, { [FLOW_FILE]: flowYaml(candidate) });
+      await this.event('rules_change_committed', by, 'session memory', { commit, tightened: c.tightened, reason });
+      await this.tick(by);
+      return { applied: 'direct' as const, classification: c, commit };
+    }
+    const p = await this.d.repo.propose({
+      title: `Session memory: ${c.loosened.slice(0, 2).join('; ')}`.slice(0, 140),
+      reason: [reason || 'Changed in the admin console.', '', 'Looser:', ...c.loosened.map((x) => `- ${x}`), ...(c.tightened.length ? ['', 'Stricter:', ...c.tightened.map((x) => `- ${x}`)] : [])].join('\n'),
+      changes: [{ path: FLOW_FILE, content: flowYaml(candidate) }],
+      author: { kind: 'person', id: by },
+    });
+    await this.event('rules_change_proposed', by, 'session memory', { proposal: p.id, pr: p.pr?.url, loosened: c.loosened, reason });
+    return { applied: 'proposal' as const, classification: c, proposal: { id: p.id, title: p.title, pr: p.pr, validation: p.validation } };
   }
 
   /* ------------------------------------------------------------------------------------- console: read */
@@ -352,6 +575,7 @@ export class GovernanceService {
       pending: this.pendingProposals().map((p) => ({ id: p.id, title: p.title, pr: p.pr, createdAt: p.createdAt })),
       owasp: await this.owasp(),
       matrix: this.applied ? { agents: Object.keys(this.applied.tools.agents).length, cells: Object.values(this.applied.tools.agents).reduce((n, c) => n + Object.keys(c).length, 0) } : null,
+      definitions: this.lastScan ? { at: this.lastScan.at, pinning: this.lastScan.pinning, total: this.lastScan.tools.length, unapproved: this.lastScan.tools.filter((t) => t.status !== 'approved').length, critical: this.lastScan.tools.filter((t) => t.critical).length } : null,
       access: this.applied ? { agents: Object.keys(this.applied.access.agents).length, entries: Object.values(this.applied.access.agents).reduce((n, r) => n + Object.keys(r.classes).length + Object.keys(r.domains).length + Object.keys(r.data_classes).length, 0) } : null,
     };
   }
@@ -411,7 +635,7 @@ export class GovernanceService {
     if (!calls.length) return { calls: 0, changes: [] };
     const people = await this.peopleNow();
     const ontology = await this.ontologyNow();
-    const body = (r: { tools: ToolsMatrix; access: AccessRules }) => ({ data: this.dataOf(r.tools, r.access, people, ontology), calls: calls.map(({ agent, tool, identity }) => ({ agent, tool, identity })) });
+    const body = (r: { tools: ToolsMatrix; access: AccessRules }) => ({ data: this.dataOf(r.tools, r.access, people, ontology, null), calls: calls.map(({ agent, tool, identity }) => ({ agent, tool, identity })) });
     const [before, after] = await Promise.all([this.call<{ decisions: Array<{ allow: boolean; rule: string }> }>('POST', '/v1/replay/tools', body(current)), this.call<{ decisions: Array<{ allow: boolean; rule: string }> }>('POST', '/v1/replay/tools', body(candidate))]);
     const changes = calls
       .map((c, i) => ({ ...c, before: before.decisions[i]!, after: after.decisions[i]! }))
@@ -525,7 +749,7 @@ export class GovernanceService {
     return { applied: 'proposal', classification: { ...none, kind: 'loosen' }, proposal: { id: p.id, title: p.title, pr: p.pr, validation: p.validation }, from, to: mode };
   }
 
-  private async event(type: 'rules_change_proposed' | 'rules_change_committed' | 'mode_change_requested', by: string, action: string, data: Record<string, unknown>) {
+  private async event(type: 'rules_change_proposed' | 'rules_change_committed' | 'mode_change_requested' | 'tool_scan', by: string, action: string, data: Record<string, unknown>) {
     await this.call('POST', '/v1/events', { event_type: type, by, action, data }).catch((err: Error) => this.d.log.warn({ err: err.message }, 'governance ledger entry not written'));
   }
 
@@ -543,6 +767,10 @@ export class GovernanceService {
       const ontology = await this.ontologyNow(true).catch(() => undefined);
       const missing = ontology ? classes.filter((c) => !ontology.classes[c]) : [];
       out.push({ name: 'governance: classes exist in the ontology', ok: !!ontology && missing.length === 0, detail: !ontology ? 'the ontology of the enterprise core is not available' : missing.length ? `unknown classes: ${missing.join(', ')}` : `${classes.length} classes` });
+    }
+    if (paths.includes(SCANNER_FILE) && this.d.secret('admin_token')) {
+      const v = await this.call<{ ok: boolean; error?: string; ruleset?: string }>('POST', '/v1/scan/validate', { tools: [], rules: g.scanner }).catch((err: Error) => ({ ok: false, error: err.message, ruleset: undefined as string | undefined }));
+      out.push({ name: 'governance: scanner rules load', ok: v.ok, detail: v.ok ? `rule set ${v.ruleset}` : v.error });
     }
     // the server is asked whenever it exists: also during the install's bootstrap (the service is up before it runs)
     if (!this.d.secret('admin_token')) out.push({ name: 'governance: opa check + opa test', ok: false, detail: 'the governance extension is not installed' });

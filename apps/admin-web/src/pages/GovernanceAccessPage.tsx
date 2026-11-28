@@ -27,6 +27,7 @@ import ExpandMoreOutlined from '@mui/icons-material/ExpandMoreOutlined';
 import { EmptyState, ErrorAlert, Loading, PageHeader, RelativeTime } from '@cw/ui';
 import { api, type GovAccessResult, type GovAccessRules, type GovAccessValue, type GovAccessView, type GovReadWrite } from '../api';
 import { SectionTabs } from '../components/Sections';
+import { SessionMemory } from '../components/SessionMemory';
 import { DATA_CLASSES, VALUES, VALUE_LABEL, effectiveFor, emptyAgent, inherited, normalizeAccess, sameAccess } from '../governance/access';
 
 /*
@@ -396,6 +397,7 @@ export function GovernanceAccessPage() {
               tabs={[
                 { id: 'classes', label: 'By class', render: () => <ByClass view={view} draft={draft} edit={(agent, section, key) => setEditing({ agent, section, key })} /> },
                 { id: 'defaults', label: 'Defaults per agent', render: () => <Defaults view={view} draft={draft} edit={(agent, section, key) => setEditing({ agent, section, key })} /> },
+                { id: 'session', label: 'Session memory', render: () => <SessionMemory /> },
               ]}
             />
           )}

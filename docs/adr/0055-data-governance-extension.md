@@ -87,12 +87,21 @@ Facts about the toolkit found before the design, checked in its repository and o
    - It only takes access away: the tool matrix must still allow the tool.
    - Without the ontology no bundle is pushed (fail closed).
    - Objects touched through inputs, and single properties, are decided later at the enterprise core.
-8. **Policies of a newer version** reach an existing config repository as a pull request, opened when the extension is
+8. **Tool definitions and session memory** (version 0.3.0).
+   - **Tool definitions:** every definition is pinned by its fingerprint (`governance/tool-pins.yaml`, trust on first
+     use). The gate denies a new or changed definition. The toolkit's `MCPSecurityScanner` runs with our reviewed rule
+     set (`governance/scanner.yaml`), because its sample rules miss the published tool-poisoning attack. Approve is a
+     pull request with the findings; revoke is direct.
+   - **Session memory** (`governance/flow.yaml`): a task that read confidential data may not address external
+     recipients with an outbound tool. The gateway sends addresses only, never content, and the marks persist for
+     12 hours.
+9. **Policies of a newer version** reach an existing config repository as a pull request, opened when the extension is
    installed or repaired, never as a commit.
-9. **The admin console** gets a "Data governance" nav group with five pages:
+10. **The admin console** gets a "Data governance" nav group with six pages:
    - **Overview:** mode, gate, 24-hour outcomes, ledger integrity, OWASP table;
    - **Tool matrix:** grid, rules, review with replay of recent calls;
-   - **Ontology access:** by class, defaults per agent;
+   - **Ontology access:** by class, defaults per agent, session memory;
+   - **Tool definitions:** status, scanner findings, approve and revoke;
    - **Decisions:** the ledger, with filters and chain verification;
    - **Configuration:** the files.
 
@@ -109,7 +118,7 @@ Facts about the toolkit found before the design, checked in its repository and o
 - Planned in the same box (docs/governance.md):
   - objects touched through inputs, and hidden properties, decided at the enterprise core;
   - a trust registry with signed, narrowed delegation;
-  - tool definition and result scanning;
+  - result scanning;
   - forwarding of ledger entries into the Liquid event log.
 
 ## Rejected alternatives

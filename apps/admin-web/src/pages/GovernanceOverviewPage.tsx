@@ -42,7 +42,7 @@ const OWASP: Array<{ id: string; risk: string; now: string; status: 'covered' | 
   { id: 'ASI01', risk: 'Agent goal hijack', now: 'Exfiltration guard before every harness tool call (platform); result scanning planned', status: 'partial' },
   { id: 'ASI02', risk: 'Tool misuse and exploitation', now: 'Tool matrix decided before every MCP call; allow-lists, limits, read-only planning (platform)', status: 'covered' },
   { id: 'ASI03', risk: 'Identity and privilege abuse', now: 'Per identity: service vs. the signed-in person and their roles; ontology access per class, domain and data class; per-agent OIDC clients (platform)', status: 'partial' },
-  { id: 'ASI04', risk: 'Agentic supply chain', now: 'Pinned images and versions (platform); tool definition scanning planned', status: 'gap' },
+  { id: 'ASI04', risk: 'Agentic supply chain', now: 'Tool definitions pinned by fingerprint and scanned by the toolkit; pinned images and versions (platform)', status: 'partial' },
   { id: 'ASI05', risk: 'Unexpected code execution', now: 'One container per agent, gateway as the only tool path (platform)', status: 'partial' },
   { id: 'ASI06', risk: 'Memory and context poisoning', now: 'Reviewed wiki and config proposals (platform); result scanning planned', status: 'partial' },
   { id: 'ASI07', risk: 'Insecure inter-agent communication', now: 'Brokered A2A with directed discovery sets (platform); signed delegation planned', status: 'partial' },
@@ -150,6 +150,7 @@ export function GovernanceOverviewPage() {
                       ['Config revision', d.applied?.configRevision ? <code>{d.applied.configRevision.slice(0, 12)}</code> : '—'],
                       ['Matrix', d.matrix ? `${d.matrix.cells} rules for ${d.matrix.agents} agents` : '—'],
                       ['Ontology access', d.access ? (d.access.entries ? `${d.access.entries} entries for ${d.access.agents} agents` : 'no restrictions') : '—'],
+                      ['Tool definitions', d.definitions ? (d.definitions.pinning ? <>{d.definitions.total - d.definitions.unapproved} of {d.definitions.total} approved{d.definitions.unapproved ? <Chip size="small" color="warning" label={`${d.definitions.unapproved} to review`} sx={{ height: 20, ml: 1 }} /> : null}{d.definitions.critical ? <Chip size="small" color="error" label={`${d.definitions.critical} critical`} sx={{ height: 20, ml: 1 }} /> : null}</> : 'pinning off') : '—'],
                       ['Applied', d.pushed ? <RelativeTime iso={d.pushed.at} /> : '—'],
                     ]}
                   />

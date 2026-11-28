@@ -42,10 +42,10 @@ export class SecretStore {
     return new SecretStore({ vaultUrl: env.KEYVAULT_URL, emulator: env.KEYVAULT_EMULATOR === 'true' });
   }
 
-  /** Reads a secret (cached). Throws if it does not exist. */
-  async get(name: string): Promise<string> {
+  /** Reads a secret (cached; `fresh` skips the cache, e.g. after the receiving side refused the cached value). */
+  async get(name: string, opts: { fresh?: boolean } = {}): Promise<string> {
     const hit = this.cache.get(name);
-    if (hit && hit.until > Date.now()) return hit.value;
+    if (!opts.fresh && hit && hit.until > Date.now()) return hit.value;
     const s = await this.client.getSecret(name);
     if (s.value === undefined) throw new Error(`Secret ${name} has no value`);
     this.cache.set(name, { value: s.value, until: Date.now() + this.ttl });

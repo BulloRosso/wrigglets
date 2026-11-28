@@ -110,7 +110,7 @@ describe('GovernanceService', () => {
     expect(first.gatewayGovernance()?.mode).toBe('enforce');
     const restarted = new GovernanceService(deps({ ready: () => false })); // e.g. Liquid busy right after the restart
     await restarted.load();
-    expect(restarted.gatewayGovernance()).toEqual({ url: 'http://governance-server:7900', tokenRef: 'ext-governance-decide-token-raw', mode: 'enforce', revision: undefined });
+    expect(restarted.gatewayGovernance()).toEqual({ url: 'http://governance-server:7900', tokenRef: 'ext-governance-decide-token-raw', mode: 'enforce', revision: undefined, egress: [] });
     expect(new GovernanceService(deps({ installed: () => false })).gatewayGovernance()).toBeUndefined();
   });
 
@@ -120,5 +120,65 @@ describe('GovernanceService', () => {
     expect((await gov.tick()).pushed).toBe(false);
     expect(server.bundles).toHaveLength(0);
     expect((await gov.overview()).lastError?.message).toMatch(/ontology of the enterprise core is not available/);
+  });
+});
+
+describe('tool definitions (ASI04)', () => {
+  const fp = (c: string) => c.repeat(64);
+  const pinsFile = (pins: Record<string, string>) =>
+    `pins:\n${Object.entries(pins).map(([k, v]) => `  ${k}: { sha256: ${v}, description: d, approvedBy: a@b.c, approvedAt: "2026-11-28" }`).join('\n')}\n`;
+
+  it('pins reach the bundle and the scan tells approved, new and changed apart', async () => {
+    files['governance/tool-pins.yaml'] = pinsFile({ crm__list_customers: fp('a'), web__search: fp('b') });
+    const bundles: Array<Record<string, unknown>> = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const p = new URL(url).pathname;
+      if (p === '/health') return new Response(JSON.stringify({ status: 'ok', revision: null }), { status: 200 });
+      if (p === '/v1/bundle') return bundles.push(JSON.parse(String(init!.body)).data), new Response('{}', { status: 200 });
+      if (p === '/v1/scan/tools') return new Response(JSON.stringify({ ruleset: 'r1', findings: { crm__export: [{ type: 'hidden_instruction', severity: 'critical', message: 'hidden' }] } }), { status: 200 });
+      return new Response('{}', { status: 200 });
+    });
+    const tools = [
+      { name: 'crm__list_customers', description: 'List', fingerprint: fp('a') },
+      { name: 'web__search', description: 'Search (changed)', fingerprint: fp('c') },
+      { name: 'crm__export', description: '<IMPORTANT>', fingerprint: fp('d') },
+    ];
+    const proposals: Array<{ title: string; changes: Array<{ path: string; content: string | null }> }> = [];
+    const commits: Array<Record<string, string | null>> = [];
+    const d = deps({ gateway: { ...deps().gateway, tools: async () => tools } });
+    (d.repo as unknown as { propose: unknown }).propose = async (x: (typeof proposals)[number]) => (proposals.push(x), { id: 'cp-9', title: x.title, validation: { ok: true } });
+    (d.repo as unknown as { commitFiles: unknown }).commitFiles = async (_by: string, _w: string, c: Record<string, string | null>) => (commits.push(c), 'c9');
+    const gov = new GovernanceService(d);
+    await gov.load();
+    await gov.tick();
+    expect(bundles[0]!.pins).toEqual({ crm__list_customers: fp('a'), web__search: fp('b') });
+    const scan = await gov.scanTools(true);
+    expect(Object.fromEntries(scan.tools.map((t) => [t.name, t.status]))).toEqual({ crm__export: 'new', crm__list_customers: 'approved', web__search: 'changed' });
+    expect(scan.tools.find((t) => t.name === 'crm__export')!.critical).toBe(true);
+    // approving needs a reason when the scanner reports a critical finding, and becomes a pull request
+    await expect(gov.approveDefinitions('admin@x', ['crm__export'], '')).rejects.toThrow(/critical findings/);
+    const r = await gov.approveDefinitions('admin@x', ['crm__export', 'web__search'], 'reviewed the description with the vendor');
+    expect(r.applied).toBe('proposal');
+    expect(proposals[0]!.changes[0]!.path).toBe('governance/tool-pins.yaml');
+    expect(proposals[0]!.changes[0]!.content).toContain(fp('d'));
+    // revoking is committed at once
+    expect((await gov.revokeDefinitions('admin@x', ['crm__list_customers'], 'vendor compromised')).applied).toBe('direct');
+    expect(commits.at(-1)!['governance/tool-pins.yaml']).not.toContain('crm__list_customers');
+  });
+
+  it('without tool-pins.yaml pinning is off: no pins in the bundle, every definition counts as approved', async () => {
+    const bundles: Array<Record<string, unknown>> = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const p = new URL(url).pathname;
+      if (p === '/health') return new Response(JSON.stringify({ status: 'ok', revision: null }), { status: 200 });
+      if (p === '/v1/bundle') return bundles.push(JSON.parse(String(init!.body)).data), new Response('{}', { status: 200 });
+      if (p === '/v1/scan/tools') return new Response(JSON.stringify({ ruleset: 'r1', findings: {} }), { status: 200 });
+      return new Response('{}', { status: 200 });
+    });
+    const gov = new GovernanceService(deps({ gateway: { ...deps().gateway, tools: async () => [{ name: 'web__search', fingerprint: fp('e') }] } }));
+    await gov.load();
+    await gov.tick();
+    expect(bundles[0]!.pins).toBeNull();
+    expect((await gov.scanTools(true)).tools[0]!.status).toBe('approved');
   });
 });

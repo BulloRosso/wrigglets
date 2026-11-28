@@ -123,8 +123,17 @@ async function main() {
   let m = await matrix();
   const allow = (await api('GET', `/agents/${AGENT}/tools`)).allowedTools;
   check('tool matrix seeded from the allow-list (service and every role)', allow.every((p) => m.tools.agents[AGENT]?.[p]?.service === true && m.tools.agents[AGENT][p].roles.length === 3), Object.keys(m.tools.agents[AGENT] ?? {}).join(', '));
-  check('mode starts at observe', m.mode === 'observe' && o0.mode === 'observe');
+  if (m.mode !== 'observe') {
+    // left over from an earlier run (the rule files stay in the config repository on uninstall): lowering is reviewed
+    const down = await api('PUT', '/governance/mode', { mode: 'observe', reason: 'runtime test: start from observe' });
+    if (down.applied === 'proposal') await gitHost().approveAndMerge(api, down.proposal.id, 'runtime test');
+    await until('mode observe', async () => ((await api('GET', '/governance/overview')).mode === 'observe' ? true : undefined), 120_000, 2000);
+    m = await api('GET', '/governance/matrix');
+  }
+  check('mode starts at observe', m.mode === 'observe');
   check('policy and tests are in the config repository', (await api('GET', '/governance/files')).files.some((f) => f.path === 'governance/policy/tools.rego'));
+  const defs = await until('tool definitions pinned', async () => ((d) => (d.pinning ? d : undefined))(await api('GET', '/governance/definitions')), 60_000, 2000);
+  check('tool definitions are pinned on install (trust on first use)', defs.pinning && defs.tools.some((x) => x.name === TOOL && x.status === 'approved'), `${defs.tools.filter((x) => x.status === 'approved').length} of ${defs.tools.length} approved`);
   check('the allow-list editor defers to the tool matrix', await api('PUT', `/agents/${AGENT}/tools`, { allowedTools: allow }).then(() => false, (e) => /tool matrix/i.test(String(e))));
 
   /* observe: decided and recorded, nothing blocked */

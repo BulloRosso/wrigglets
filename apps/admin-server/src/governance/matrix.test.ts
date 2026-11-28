@@ -141,3 +141,16 @@ describe('ontology access (mirror of access.rego)', () => {
     expect(fullOntologyUpstreams([{ name: 'onto', url: 'http://ontology-server:7710/onto/mcp' }, { name: 'erp', url: 'http://mcp-sofa:7660/erp/mcp' }])).toEqual(['onto']);
   });
 });
+
+describe('session memory (flow.yaml)', () => {
+  it('classifies stricter and looser changes', async () => {
+    const { classifyFlow, flowSchema } = await import('./matrix.js');
+    const base = flowSchema.parse({ after: ['confidential'], internal_domains: ['sofaworks.example'], egress: [{ tool: '*__mail_send', fields: ['to'] }] });
+    expect(classifyFlow(base, { ...base, egress: [{ tool: '*__mail_send', fields: ['to', 'bcc'] }] }).kind).toBe('tighten');
+    expect(classifyFlow(base, { ...base, internal_domains: ['sofaworks.example', 'gmail.com'] })).toMatchObject({ kind: 'loosen', loosened: ['gmail.com counts as internal'] });
+    expect(classifyFlow(base, { ...base, egress: [] }).kind).toBe('loosen');
+    expect(classifyFlow(base, null).kind).toBe('loosen');
+    expect(classifyFlow(null, base).kind).toBe('tighten');
+    expect(classifyFlow(base, structuredClone(base)).kind).toBe('none');
+  });
+});

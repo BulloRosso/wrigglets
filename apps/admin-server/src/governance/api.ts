@@ -4,7 +4,7 @@ import { requireExtension } from '../extensions/api.js';
 import type { ExtensionService } from '../extensions/service.js';
 import type { AdminAudit } from '../registry.js';
 import { GOVERNANCE_ID } from './manifest.js';
-import { MODES, accessSchema, toolsSchema } from './matrix.js';
+import { MODES, accessSchema, flowSchema, toolsSchema } from './matrix.js';
 import type { GovernanceService } from './service.js';
 
 /** Admin console routes of the data governance extension (behind Platform.Admin, only while installed). */
@@ -39,6 +39,52 @@ export function governanceRouter(ext: ExtensionService, gov: GovernanceService, 
       res.json(out);
     }),
   );
+  // tool definitions (ASI04): approved fingerprints and the toolkit's scanner findings
+  const toolNames = z.object({ tools: z.array(z.string().regex(/^[A-Za-z0-9_.:-]{1,200}$/)).min(1).max(200), reason: z.string().max(2000).default('') });
+  r.get('/governance/definitions', handle(async (_req, res) => res.json(await gov.definitions())));
+  r.post('/governance/definitions/scan', handle(async (_req, res) => res.json(await gov.scanTools(true))));
+  r.post(
+    '/governance/definitions/approve',
+    json,
+    handle(async (req, res) => {
+      const body = toolNames.parse(req.body);
+      const out = await gov.approveDefinitions(by(req), body.tools, body.reason);
+      await audit.write({ by: by(req), action: `governance.definitions.approve.${out.applied}`, target: body.tools.join(', '), details: { proposal: 'proposal' in out ? out.proposal?.id : undefined } });
+      res.json(out);
+    }),
+  );
+  r.post(
+    '/governance/definitions/revoke',
+    json,
+    handle(async (req, res) => {
+      const body = toolNames.parse(req.body);
+      const out = await gov.revokeDefinitions(by(req), body.tools, body.reason);
+      await audit.write({ by: by(req), action: `governance.definitions.revoke.${out.applied}`, target: body.tools.join(', '), details: { commit: 'commit' in out ? out.commit : undefined } });
+      res.json(out);
+    }),
+  );
+  r.post(
+    '/governance/definitions/pin-current',
+    handle(async (req, res) => {
+      const out = await gov.pinCurrent(by(req));
+      await audit.write({ by: by(req), action: 'governance.definitions.pin-current', target: 'tool definitions', details: { pinned: out.pinned, flagged: out.flagged } });
+      res.json(out);
+    }),
+  );
+
+  // session memory
+  r.get('/governance/flow', handle(async (_req, res) => res.json(await gov.flow())));
+  r.put(
+    '/governance/flow',
+    json,
+    handle(async (req, res) => {
+      const body = z.object({ flow: flowSchema, reason: z.string().max(2000).default('') }).parse(req.body);
+      const out = await gov.changeFlow(by(req), body.flow, body.reason);
+      await audit.write({ by: by(req), action: `governance.flow.${out.applied}`, target: 'session memory', details: { loosened: out.classification.loosened, tightened: out.classification.tightened } });
+      res.json(out);
+    }),
+  );
+
   r.get('/governance/access', handle(async (_req, res) => res.json(await gov.access())));
   r.post(
     '/governance/access/preview',

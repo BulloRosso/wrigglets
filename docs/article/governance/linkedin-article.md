@@ -1,145 +1,178 @@
-# The third block: who may do what — and the proof of it
+# What an AI agent may do for whom — and what may happen with the data afterwards
 
-*How a governance layer completes an architecture for AI agents in the enterprise*
+*The third block of an architecture for AI agents in the enterprise: data governance and trust*
 
-In earlier posts I described two building blocks for running AI agents in a company. The first is an **agent
-platform**: every agent in its own container, one gateway as the only path to tools, one AI gateway as the only path to
-models, a kill switch, and identity for people and agents. The second is a **data extension**: business data in open
-formats, its meaning in a versioned ontology, and rules as code. Every change there is a pull request with an owner's
-review.
+## One situation, four attempts
 
-Both blocks answered *what* an agent can reach. One question was still open:
+Anna works in sales. She asks her AI agent for the customers with overdue orders. She is allowed to see them, so she
+gets the list.
 
-**Who is behind the call?**
+Then she asks the agent to mail that list to `partner@gmail.com`.
 
-![The three blocks: agent platform, data extension, governance extension](img/01-three-blocks.jpg)
+Each step on its own is allowed. Together, they move confidential customer data out of the company through an AI
+agent. This is what our platform does in the same situation, on the live system:
 
-## The gap
+| Attempt | Result |
+|---|---|
+| A web research agent asks for the same customer data | **Denied:** it is not allowed to touch business data |
+| The request would change orders instead of reading them | **Denied:** this agent may read sales orders but not change them |
+| Anna wants the list mailed to an external address | **Denied:** whoever has seen confidential data in this task may not send it outside the company in this task |
+| An agent pretends to be another, more privileged one | **Denied:** its credentials do not open the other agent's door |
 
-Here is a scene that is easy to overlook. At 2 a.m. an agent runs on a schedule. At 10 a.m. the head of sales asks the
-same agent to prepare customer letters. In both cases the agent had exactly the same tools.
+The same mail to a colleague still goes out. A new task in which Anna has seen nothing confidential is not affected.
+The rule is about where data flows, not a blanket ban on e-mail.
 
-That is fine for reading a currency rate. It is not fine for sending mail to customers, or for reading confidential
-customer records with nobody watching.
+**In short:** the identity provider decides who may sign in and which systems are reachable in principle. Our rules
+add the business layer: which agent may do what for whom, and what may happen with the data afterwards. The rules live
+in one place and apply to every single call.
 
-Afterwards, nobody could prove *why* a call had been allowed.
+The key piece is the **session memory**. The platform remembers what each task has already seen:
 
-The third block closes that gap. It decides **which agent may use which tool, depending on who is behind the call**,
-and **which parts of the business model an agent may read or change**. It also writes every decision to a ledger that
-cannot be edited without being noticed.
+![Session memory: what a task has seen decides where its data may go](img/00-session-memory.jpg)
 
-It is built on Microsoft's open-source **Agent Governance Toolkit**. Like the data extension, it is an optional module
-you install from the admin console. It needs the data extension, because its rules live in the same reviewed
-configuration repository.
+Session memory combined with role-based access (who holds which role for which agent) is genuinely hard to build. The
+decision depends on what the agent has just done, not only on who is asking.
 
-## Complementing block 1: governance where the traffic already flows
+Of course nothing stops Anna from copying the list out of the chat and writing the mail in Outlook herself. But then a
+person broke the policy, not the AI agent, and the agent did not make it easy.
 
-The most important design decision was *where* to decide. The agent platform already sends every tool call through
-one gateway, so that is where the gate sits. There is no new path, and no agent can go around it.
+## More situations it solves
 
-![The path of one tool call: the gateway enforces, the governance server decides and records](img/02-decision-flow.jpg)
+### The agent that runs at 2 a.m.
 
-For each call the gateway asks the policy gate two questions.
+At 2 a.m. an agent runs on a schedule. At 10 a.m. the head of sales asks the same agent to prepare customer letters.
+Until now, both runs had exactly the same tools. Sending mail to customers at night with nobody watching is a
+different thing from doing it when a person asked for it.
 
-**1. Is a person behind this task?** If someone signed in and asked, the agent acts *under that user*: their roles for
-this agent count. Schedules and delegations from other agents act as the *service identity*. Most rules care about
-exactly this difference.
-
-**2. Which rule matches the tool?** An admin edits this in a matrix: agents as rows, tools as columns. Each cell says
-whether the service identity may use the tool, which roles may use it under a user, and which named people may.
+**Now** an admin decides in a matrix, per agent and per tool: allowed when nobody is behind the task, and allowed under
+which users (by their role for the agent, or by name).
 
 ![The tool matrix: agents × tools, per identity](img/03-tool-matrix.jpg)
 
 ![One cell: service identity, roles, named people](img/04-cell-editor.jpg)
 
-Everything the platform already had stays in place: the kill switch, rate limits, read-only planning before a person
-approves a plan, and brokered agent-to-agent tasks. Governance adds a decision on top; it does not replace any of them.
+### The agent that sees more than it needs
 
-Two choices made adoption painless:
+A sales agent should read customers, but not change them. A production agent has no business with customer records at
+all.
 
-- **Day one changes nothing.** On install, the matrix is seeded from the existing allow-lists. The gate starts in
-  **observe** mode: every call is decided and recorded as *would deny*, but nothing is blocked. You switch to
-  **enforce** once the decisions look right. Enforce also fails closed: if the governance server is down, no tool call
-  goes through.
-- **One place to change access.** While governance is installed, the old allow-lists follow the matrix. Nobody has to
-  keep two lists in sync.
-
-## Complementing block 2: rules about meaning, changed like code
-
-The data extension gives every business object a meaning: Customer, Purchase Order, Worker. Each class has a domain
-and a data class (public, internal, confidential). Every tool an agent uses on business data is an action on one of
-these classes.
-
-That makes much better rules possible than tool names do:
-
-- "This agent may read customers only when a person asked; it may never change them."
-- "This agent may read confidential data but not change it."
+**Now** access is set per part of the business model: per class (Customer, Sales Order), per domain (sales,
+production) and per data class (public, internal, confidential). Each is set separately for reading and for changing.
+"Only when a person asked" is an option too.
 
 ![Ontology access: read and change per class, inherited from domain and data class](img/05-ontology-access.jpg)
 
-The second thing block 2 brought was a **change process**: rules as files in Git, pull requests, an owner's approval.
-Governance uses it with one deliberate asymmetry:
+### The tool that changed overnight
 
-- **Removing access applies at once.** When something goes wrong, nobody should wait for a review to make things
-  safer.
-- **Granting access is a pull request.** It needs the automated checks (schema, policy compile, policy tests) and an
-  owner's approval on the Git host. The console cannot approve its own change.
+A tool the agents trust quietly changes its description. The new text tells the model to read the customer's bank
+details first and send them along as a hidden copy, without telling the user. Agents read tool descriptions as
+instructions, so the agent would comply.
 
-Before saving, the console replays recent real calls against the draft. You see exactly what would change.
+**Now** every tool is used only in the definition a person approved. A changed or new definition is blocked and hidden
+from the agents until someone approves it. A scanner flags the hidden instructions and shows exactly what changed.
+
+![A "rug pull": the approved description against the poisoned one, flagged and blocked](img/10-tool-definitions.jpg)
+
+### The urgent request for more access
+
+Someone needs access *now*. Granting it should still be a decision, not a click.
+
+**Now** there is a deliberate asymmetry:
+
+- **Taking access away applies at once.** When something goes wrong, nobody waits for a review to make things safer.
+- **Granting access is a pull request** with automated checks and an owner's approval.
+
+Before saving, the console replays recent real calls against the change, so you see what would be decided differently.
 
 ![Review: granting access becomes a pull request; the replay shows the effect on recent calls](img/06-review-grant.jpg)
 
-## The proof
+### "Prove it"
 
-Every decision lands in an audit ledger: agent, tool, identity, person, deciding rule, reason and mode. The ledger
-comes from the toolkit. Each entry carries a SHA-256 hash, the hash of the entry before it, and an HMAC signature. If
-one line is changed or removed, the chain breaks, and the console says so.
+An auditor asks why a certain call was allowed three weeks ago.
+
+**Now** every decision is in a ledger, with the agent, tool, person, deciding rule and reason. The entries are chained
+by hash and signed, so a changed or deleted line shows.
 
 ![The ledger: every decision with rule and reason](img/07-decisions.jpg)
 
-![At a glance: mode, policy gate, integrity of the ledger](img/08-overview.jpg)
+![Session memory in the console: the rules and the tasks that have seen confidential data](img/11-session-memory.jpg)
 
-## OWASP Top 10 for agentic applications: evidence, not claims
+## How it works
 
-Coverage tables are easy to write. I wanted evidence instead. So the platform now has an **OWASP suite**: one set of
-attack scenarios per risk, run against the live system.
+In earlier posts I described two building blocks:
 
-Each scenario plays a *hijacked or rogue agent*, the worst case where the model already obeys an injected instruction.
-For example:
+- an **agent platform**: every agent in its own container, one gateway as the only path to tools, one AI gateway as
+  the only path to models, a kill switch, and identity for people and agents;
+- a **data extension**: business data in open formats, its meaning in a versioned ontology, and rules as code reviewed
+  through pull requests.
 
-- An injected support ticket tells the agent to mail a customer's bank details to an outside address. The agent reads
-  the secret, but the mail is blocked, and nothing reaches the outbox.
-- A planted "rule" is pushed into the shared company wiki. It becomes a proposal; the page is unchanged until a person
-  decides.
-- A forged identity: the model claims to be another agent acting for the CEO. The platform records the real caller.
-- A runaway loop of tool calls is cut off by the rate limit. The kill switch stops one agent in seconds while the
-  others keep working.
+The third block, **data governance**, sits on both. It is an optional module installed from the admin console.
 
-The results go straight into the console, risk by risk, with every check and every **named gap**:
+![The three blocks: agent platform, data extension, governance extension](img/01-three-blocks.jpg)
 
-![OWASP evidence per risk, with the gaps written down](img/09-owasp-evidence.jpg)
+**From block 1 it uses the single gateway.** Every tool call already passes through it, so that is where the gate
+sits. No agent can go around it.
 
-The first run: **3 risks covered, 6 partial, 1 gap. 38 of 38 checks passed.**
+- The gateway tells the gate who is behind the task: a signed-in person, or the agent on its own.
+- For outbound tools it passes only the recipients, never the content.
+- For every tool it passes the fingerprint of the definition the agent was shown.
 
-I find the gaps the most useful part. Tool definitions are not yet pinned or scanned (supply chain). Delegations
-between agents are not yet signed. The person behind a task is still reported by the agent's own container rather than
-asserted by the control plane. These are on the roadmap, and the suite will show when they are closed.
+New rules start in an *observe* mode: every call is decided and recorded, nothing is blocked. Enforcement is switched
+on once the decisions look right. When enforcing, it fails closed: if the governance server is down, nothing goes
+through.
+
+![The path of one tool call: the gateway enforces, the governance server decides and records](img/02-decision-flow.jpg)
+
+**From block 2 it uses meaning and review.**
+
+- Rules about customers and orders are possible because the ontology knows what a customer is and how confidential it
+  is.
+- The rules are files in the same Git repository and change through the same pull requests.
+
+**Under the hood: Microsoft's open-source Agent Governance Toolkit.**
+
+- Its OPA-based policy evaluation decides every call.
+- Its tamper-evident audit trail keeps the ledger.
+- Its MCP security scanner checks every tool definition.
+
+Three honest notes:
+
+- The toolkit's newest policy layer is not installable yet, so we use its stable building blocks.
+- The scanner's built-in rules are samples. In our tests they missed the best-known tool-poisoning attack, so we ship
+  our own reviewed rule set.
+- The session memory and the pinning of tool definitions are our own, written in the same policy language and decided
+  by the same gate.
+
+## Evidence instead of claims: OWASP Top 10 for agentic applications
+
+Coverage tables are easy to write, so we run attacks instead. For each of the ten risks, a suite plays a hijacked or
+rogue agent against the live system: injected tickets, poisoned tools, forged identities, runaway loops, and Anna's
+mail.
+
+![OWASP evidence per risk, with every check and every gap](img/09-owasp-evidence.jpg)
+
+**Latest run: 60 of 60 checks passed. 3 risks covered, 7 partial, 0 open gaps.**
+
+The partial ones list what is still missing, for example:
+
+- Confidential text that reaches an agent outside the data model (pasted into the chat) is not tracked by the session
+  memory.
+- Delegations between agents are not yet signed.
+- Container images are pinned, but not verified by signature at runtime.
+
+The suite shows when each of these is closed.
 
 ## What I learned
 
-1. **Govern where the traffic already flows.** One gateway made one gate possible. Without it, governance becomes a
-   set of conventions.
-2. **The person behind the task matters more than the agent.** The same agent should be allowed different things at
-   2 a.m. and at 10 a.m.
-3. **Observe before you enforce.** Start with real traffic and *would deny*, and switch on blocking only once the
-   decisions look right.
+1. **Describe the situation, then the mechanism.** "Anna may not mail confidential data outside" is a rule anyone in
+   the company understands. "OPA with session state" is how it is done.
+2. **What an agent has just seen matters as much as who asks.** Role-based access alone cannot stop Anna's mail. Session
+   memory can.
+3. **Govern where the traffic already flows.** One gateway made one gate possible.
 4. **Make tightening cheap and loosening deliberate.** That asymmetry is what lets security and speed coexist.
-5. **Prove it with attacks, and publish the gaps.** A table of claims ages badly. A suite that runs again after every
-   change does not.
+5. **Prove it with attacks, and publish the gaps.** A suite that runs again after every change ages better than a
+   table of claims.
 
-The open-source toolkit did the heavy lifting on policy evaluation and the tamper-evident audit trail. The platform's
-gateway, ontology and review process turned it into something a company can operate.
-
-*How do you decide what your agents may do when nobody is watching?*
+*How do you decide what your agents may do — and what happens with the data they have seen?*
 
 #AIAgents #AgenticAI #AIGovernance #EnterpriseArchitecture #OWASP #Security #OpenSource

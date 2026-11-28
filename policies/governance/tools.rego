@@ -3,9 +3,12 @@ package governance.tools
 import rego.v1
 
 import data.governance.access
+import data.governance.supply
+import data.governance.flow
 
-# A call needs both: the tool matrix allows the tool for the identity, and the ontology access (access.rego) does not
-# take it away when the tool is an ontology action.
+# A call needs all of: the tool matrix allows the tool for the identity, the ontology access (access.rego) does not take
+# it away when the tool is an ontology action, the tool's definition is the approved one (supply.rego), and the session
+# memory does not forbid it (flow.rego: no confidential data sent outside after it was seen in this task).
 #
 # Tool matrix (docs/governance.md, ADR-0055): which agent may call which MCP tool
 #   - as the service identity: no signed-in person is behind the task (schedules, delegations from other agents)
@@ -74,9 +77,17 @@ matrix_allowed(tool) if {
 allowed(tool) if {
 	matrix_allowed(tool)
 	not access.denied(tool)
+	not supply.denied(tool)
+	not flow.denied(tool)
 }
 
-rule(tool) := access.rule(tool) if {
+rule(tool) := supply.rule(tool) if {
+	matrix_allowed(tool)
+	supply.denied(tool)
+} else := flow.rule(tool) if {
+	matrix_allowed(tool)
+	flow.denied(tool)
+} else := access.rule(tool) if {
 	matrix_allowed(tool)
 	access.denied(tool)
 } else := concat(", ", sort([p | some p in top(tool)]))
@@ -87,6 +98,13 @@ else := "as the service identity (no signed-in person behind the task)"
 
 reason := sprintf("allowed by rule %s %s", [rule(input.tool), who]) if {
 	allowed(input.tool)
+} else := supply.reason(input.tool) if {
+	matrix_allowed(input.tool)
+	supply.denied(input.tool)
+} else := flow.reason(input.tool) if {
+	matrix_allowed(input.tool)
+	not access.denied(input.tool)
+	flow.denied(input.tool)
 } else := access.reason(input.tool) if {
 	matrix_allowed(input.tool)
 } else := sprintf("%s is not in the tool matrix of agent %s", [input.tool, input.agent]) if {
@@ -101,6 +119,7 @@ decision := {
 	"rule": rule(input.tool),
 	"identity": object.get(input.identity, "type", "service"),
 	"roles": sort([r | some r in person_roles]),
+	"marks": flow.marks(input.tool),
 } if {
 	allowed(input.tool)
 } else := {

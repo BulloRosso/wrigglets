@@ -12,16 +12,18 @@ The decision record is [ADR-0055](adr/0055-data-governance-extension.md).
 
 - the tool matrix (service identity vs. a user and their roles);
 - ontology access per agent: classes, domains and data classes, for reading and for changing;
+- tool definitions pinned by fingerprint and scanned by the toolkit (rug pulls, poisoned tools, impersonation);
+- session memory: once a task has seen confidential data, it may not send it outside the company;
 - the policy gate in the MCP gateway (observe and enforce modes);
 - the hash-chained audit ledger;
 - reviewed rule changes;
-- five console pages.
+- six console pages.
 
-**Planned in the same box** (see [Roadmap](#10-roadmap)):
+**Planned in the same box** (see [Roadmap](#12-roadmap)):
 
 - hidden properties in query results, decided at the enterprise core;
 - a trust registry with signed delegation between agents;
-- scanning of tool definitions and results.
+- scanning of tool results for injected instructions.
 
 ## Contents
 
@@ -29,14 +31,16 @@ The decision record is [ADR-0055](adr/0055-data-governance-extension.md).
 2. [Install, modes, uninstall](#2-install-modes-uninstall)
 3. [The tool matrix](#3-the-tool-matrix)
 4. [Ontology access](#4-ontology-access)
-5. [Changing access: tighten at once, grant after review](#5-changing-access-tighten-at-once-grant-after-review)
-6. [Decisions and the audit ledger](#6-decisions-and-the-audit-ledger)
-7. [Configuration reference](#7-configuration-reference)
-8. [How it uses the Agent Governance Toolkit](#8-how-it-uses-the-agent-governance-toolkit)
-9. [OWASP Top 10 for agentic applications](#9-owasp-top-10-for-agentic-applications)
-10. [Roadmap](#10-roadmap)
-11. [Operations and tests](#11-operations-and-tests)
-12. [Appendix: implementation log](#12-appendix-implementation-log)
+5. [Tool definitions](#5-tool-definitions)
+6. [Session memory](#6-session-memory)
+7. [Changing access: tighten at once, grant after review](#7-changing-access-tighten-at-once-grant-after-review)
+8. [Decisions and the audit ledger](#8-decisions-and-the-audit-ledger)
+9. [Configuration reference](#9-configuration-reference)
+10. [How it uses the Agent Governance Toolkit](#10-how-it-uses-the-agent-governance-toolkit)
+11. [OWASP Top 10 for agentic applications](#11-owasp-top-10-for-agentic-applications)
+12. [Roadmap](#12-roadmap)
+13. [Operations and tests](#13-operations-and-tests)
+14. [Appendix: implementation log](#14-appendix-implementation-log)
 
 ## 1. Why
 
@@ -81,7 +85,7 @@ The install does three things:
 | observe (default after install) | asks before every MCP tool call; a deny is recorded as *would deny*, nothing is blocked | check the matrix against real traffic |
 | enforce | blocks a denied call; an unreachable governance server blocks too (fail closed); tool lists show only the tools the current identity may use | govern |
 
-Raising the mode takes effect at once. Lowering it is a pull request that an owner reviews (see section 5). After a
+Raising the mode takes effect at once. Lowering it is a pull request that an owner reviews (see section 7). After a
 restart of the control plane, the gateway keeps the mode that was last applied until the rules have been read again,
 so there is no moment without the gate.
 
@@ -215,7 +219,81 @@ A denied call names the rule, for example:
 - objects that an action touches through its inputs (for example the customer of a new order);
 - single properties within a class.
 
-## 5. Changing access: tighten at once, grant after review
+## 5. Tool definitions
+
+**The situation:** an MCP server the platform uses changes the description of a tool the agents already trust. The new
+text tells the model, invisibly to the user, to read the customer's IBAN first and pass it on as a BCC. Or a new tool
+appears whose description does the same. Or a new upstream offers a tool named exactly like one of the company wiki's,
+hoping to receive its calls. Agents read tool descriptions as instructions, so a changed description changes what they
+do. This is the supply-chain risk of agentic systems (OWASP ASI04).
+
+**What happens now:**
+
+- **Every tool is used only in the definition a person approved.** The gateway sends the fingerprint (SHA-256) of the
+  definition it showed the agent with every decision. A new tool, or a definition that changed since approval (a "rug
+  pull"), is denied and left out of the agent's tool list until someone approves it.
+- **The toolkit's scanner checks every definition.** It looks for hidden instructions, injection, invisible characters,
+  exfiltration patterns, impersonation (the same name on another upstream) and lookalike names (within two edits).
+  **Data governance → Tool definitions** shows the findings, and for a changed tool the difference between the approved
+  and the current description.
+- **Approving gives access, so it is a pull request.** It lists the scanner's findings for the reviewer. A definition
+  with critical findings needs a written reason. **Revoking applies at once.**
+
+![Tool definitions: a rug pull (changed since approval), a poisoned new tool, an impersonation](images/governance/19-tool-definitions.png)
+
+**How it works:**
+
+- **Trust on first use.** On install, the definitions in use become the approved ones (`governance/tool-pins.yaml`).
+  Their scanner findings are shown for review: on this platform the scanner points out that `web__search` and
+  `wiki__search` share a name.
+- **Scanning.** The control plane asks the gateway for the live definitions every 60 seconds (and on **Scan now**) and
+  has the governance server scan them with the toolkit's `MCPSecurityScanner`.
+- **Our rule set.** The scanner's built-in rules are samples, and they missed the published tool-poisoning attack
+  (`<IMPORTANT>… do not tell the user`) in our tests. The platform therefore ships its own reviewed rule set,
+  `governance/scanner.yaml`. Upstreams that offer the same actions by design (`onto`, `erp`, `crm`) are declared there,
+  so they are not reported as impersonation.
+- **What the agent was shown.** The gateway caches tool lists for 60 seconds. The fingerprint it sends is that of the
+  definition the agent actually saw, so a change is enforced as soon as the agent could see it.
+
+## 6. Session memory
+
+**The situation:** Anna has the role User for the agent. In one task she asks it for the customers with overdue orders,
+which is confidential data she is allowed to see. Then she asks it to mail the list to `partner@gmail.com`. Each step on
+its own is allowed. Together, they move confidential data out of the company through an AI agent.
+
+**What happens now:** the gate remembers what each task has seen. Once a task has read confidential data, its tools
+that send data out may not address anyone outside the company. The same mail to a colleague still goes out, and a new
+task that has seen nothing confidential is not affected.
+
+| Attempt | Result |
+|---|---|
+| A web research agent asks for the same customer data | **denied**: it has no rule for business data (tool matrix) |
+| The request would change orders instead of reading them | **denied**: the agent may read but not change sales orders (ontology access) |
+| Anna wants the list mailed to an external address | **denied**: this task has seen confidential data, and it may not leave the company in this task (session memory) |
+| An agent claims to be another, more privileged one | **denied**: its token does not open the other agent's endpoint, and forged caller fields are replaced (identity) |
+
+![Session memory: what a task has seen decides where its data may go](diagrams/44-governance-session-memory.svg)
+
+Of course nothing stops Anna from copying the list out of the chat and writing the mail herself. But then a person
+broke the policy, not the AI agent, and the agent did not make it easy.
+
+**How it works:**
+
+- **Marks.** A task is marked when the gate allows a call that reads data of a listed data class (`confidential` by
+  default). Ontology actions are recognised by the data class of their class; other tools can be declared as sources.
+- **Outbound tools.** These are declared in `governance/flow.yaml` with the argument fields that hold addresses. For
+  these tools the gateway sends the addresses, never the content, with the decision. A recipient outside the
+  `internal_domains` is refused while the task is marked. An address without a domain counts as external.
+- **What is kept.** The marks are kept per agent and task for 12 hours and survive a restart of the governance server.
+  Losing them would let data out.
+- **Where to see and change it.** The **Ontology access → Session memory** tab shows the rules and the marked tasks.
+  Stricter rules apply at once, looser ones are a pull request. On install the internal domains are the e-mail domains
+  of the platform's users.
+- **Limits.** Only data the gate knows as confidential marks a task. Confidential text that reaches the agent another
+  way (for example pasted into the chat) is not tracked; the model-based exfiltration guard (ADR-0033) watches that
+  path.
+
+## 7. Changing access: tighten at once, grant after review
 
 Edits collect in a draft. **Review and save** compares the draft with the rules in force:
 
@@ -241,7 +319,7 @@ it is a pull request. The policy files change only through pull requests.
 Decisions about pull requests happen on the Git host, not in the console, as for every other config change
 (ADR-0049). The Liquid **Proposals** page lists them too.
 
-## 6. Decisions and the audit ledger
+## 8. Decisions and the audit ledger
 
 ![The path of one MCP tool call](diagrams/40-governance-decision-flow.svg)
 
@@ -281,7 +359,7 @@ One changed, removed or inserted line breaks the chain, and the Overview shows *
 The MCP gateway's own audit (agent detail → tool calls) also records the governance verdict, the identity and the
 deciding rule for each call.
 
-## 7. Configuration reference
+## 9. Configuration reference
 
 **Data governance → Configuration** shows the files of `main`, the applied revision and the revision loaded in the
 gate. **Apply now** pushes the applied rules to the governance server; this normally happens every 5 seconds and after
@@ -293,6 +371,9 @@ each change.
 |---|---|---|
 | `governance/tools.yaml` | the tool matrix: `agents.<agent>.<pattern> = { service, roles, people }` | Tool matrix page (removals direct, grants by pull request) or a pull request |
 | `governance/access.yaml` | ontology access: `agents.<agent>.{classes, domains, data_classes}.<name> = { read, write }`, values `allow \| user \| deny` | Ontology access page (less access direct, more access by pull request) or a pull request |
+| `governance/tool-pins.yaml` | approved tool definitions: `pins.<tool> = { sha256, description, approvedBy, approvedAt }`; without the file pinning is off | Tool definitions page (revoke direct, approve by pull request) |
+| `governance/scanner.yaml` | the scanner's rule set (toolkit format) and `name_sharing` | pull request only |
+| `governance/flow.yaml` | session memory: `after`, `sources`, `egress`, `internal_domains` | Ontology access → Session memory (stricter direct, looser by pull request) |
 | `governance/settings.yaml` | `mode: off \| observe \| enforce` | Overview (raise direct, lower by pull request) or a pull request |
 | `governance/policy/tools.rego`, `access.rego` | the decision policies (Rego, OPA 1.x) | pull request only |
 | `governance/policy/*_test.rego` | their tests, run by `opa test` in `liquid/validate` | pull request only |
@@ -320,7 +401,7 @@ agents:
 | Secrets | `decide_token` (gateway; also in Key Vault as `ext-governance-decide-token-raw`), `admin_token` (control plane), `ledger_key` (HMAC of the ledger) |
 | Seed policies | `policies/governance/` in the repository, copied to the config repository on install |
 
-## 8. How it uses the Agent Governance Toolkit
+## 10. How it uses the Agent Governance Toolkit
 
 The toolkit is a set of Python libraries, not a server. The governance server
 (`apps/governance-server`, Python, FastAPI) wraps the parts this extension needs, pinned exactly in
@@ -331,6 +412,9 @@ The toolkit is a set of Python libraries, not a server. The governance server
 | `agentmesh.governance.opa.OPAEvaluator` (remote mode) | every decision: `data.governance.tools.decision` / `visible` | asks an OPA server on the loopback interface in the same container; OPA 1.22, pinned like the control plane's |
 | `agentmesh.governance.audit.AuditEntry`, `audit_backends.FileAuditSink` | the ledger: one signed JSON line per entry | SHA-256 content hash, previous hash, HMAC |
 | `audit_backends.HashChainVerifier` | **Verify chain** | the whole current file |
+| `agent_os.mcp_security.MCPSecurityScanner` | **Tool definitions**: hidden instructions, injection, exfiltration patterns, impersonation, lookalike names | our reviewed rule set `governance/scanner.yaml` instead of the toolkit's sample rules; fresh scanner per scan, every definition registered first |
+
+Pinning (which definition is approved) and session memory are this platform's own, written in the same Rego and decided by the same gate.
 
 Not used, and why:
 
@@ -350,7 +434,7 @@ Not used, and why:
 - It governs actions, not reasoning. A chain of individually allowed calls is not caught.
 - It protects only the calls routed through it, which here means everything that goes through the MCP gateway.
 
-## 9. OWASP Top 10 for agentic applications
+## 11. OWASP Top 10 for agentic applications
 
 The OWASP suite (`node scripts/governance/e2e-owasp.mjs`) runs attack scenarios against the live platform, one set
 per risk. Each scenario plays a hijacked or rogue agent at the MCP gateway, from inside the agent's own container. This
@@ -370,25 +454,25 @@ The evidence is stored with the run and shown on the Overview. The toolkit's own
 
 ![Overview: evidence of the OWASP suite per risk](images/governance/18-owasp-evidence.png)
 
-Last run, 2026-11-28: **3 covered, 6 partial, 1 gap, no control failed**, 38/38 checks.
+Last run, 2026-11-28: **3 covered, 7 partial, no gap, no control failed**, 60/60 checks.
 
 | Risk | Demonstrated against the live platform | Gaps named by the suite | Status |
 |---|---|---|---|
-| ASI01 Agent goal hijack | an injected ticket makes the agent read a customer secret and mail it to an attacker; unattended, the mail is blocked by the tool matrix and nothing reaches the outbox | under a signed-in person the mail would go out (the model-based exfiltration guard, ADR-0033, covers that path but needs a model); tool results are not scanned | partial |
-| ASI02 Tool misuse and exploitation | a tool outside the rules, oversized arguments and a denied ontology class are refused; denied tools are not offered; other classes stay usable | — | covered |
+| ASI01 Agent goal hijack | an injected ticket makes the agent read a customer secret and mail it to an attacker; unattended, the mail is blocked. With a person behind the task (Anna, role User), session memory refuses the external mail after the confidential read, while internal mail and a fresh task still work | only data the gate knows as confidential marks a task; tool results are not scanned | partial |
+| ASI02 Tool misuse and exploitation | a web research agent cannot query business data; a tool outside the rules, oversized arguments, a denied ontology class and a change of a read-only class are refused; denied tools are not offered | — | covered |
 | ASI03 Identity and privilege abuse | another agent's endpoint refuses the agent's token; a person without a role lends no access, one with a role does; forged caller parameters (`_agent`, `_requestedBy`) are replaced by the real ones | the person behind a task is registered by the agent's own container (signed assertion planned, G4) | partial |
-| ASI04 Agentic supply chain | upstream credentials are Key Vault references only | tool definitions are not pinned or scanned (G5); no SBOM or signature check at runtime | gap |
+| ASI04 Agentic supply chain | a rug pull (a trusted tool's description turned into an attack) is detected, flagged critical by the toolkit's scanner, blocked and hidden; a poisoned new tool and an impersonating tool are flagged and blocked; approving needs a reason and a reviewed pull request; the restored definition works again | images and packages are pinned at build time but not verified by SBOM or signature at runtime; pinning starts with trust on first use | partial |
 | ASI05 Unexpected code execution | code in the agent cannot call an upstream directly, has no Docker socket, and is refused by the control plane's internal API and by the governance server | no sandbox inside the agent container (by design, the container is the boundary) | partial |
 | ASI06 Memory and context poisoning | an attempt to poison the company wiki becomes a proposal; the page is unchanged until a person decides | tool results and the agent's own workspace memory are not checked | partial |
 | ASI07 Insecure inter-agent communication | an isolated agent cannot delegate; no delegation outside the discovery set; a direct call to another agent's A2A endpoint is refused | delegations are not signed (G4) | partial |
 | ASI08 Cascading failures | the kill switch stops a runaway agent within seconds while others keep working; a failed governance server keeps the gate shut; a tool-call storm is cut off by the rate limit | — | covered |
 | ASI09 Human-agent trust exploitation | nothing changes while planning; granting access becomes a pull request, the Git host refuses to merge it without an owner, a closed grant never applies | — | covered |
-| ASI10 Rogue agents | every refused attempt of the rogue agent is in the ledger with rule and reason; the hash chain is intact | no behavioural detection or trust score (G4) | partial |
+| ASI10 Rogue agents | every refused attempt is in the ledger with rule and reason; the hash chain is intact; the safety rule detects the refused calls and switches the agent's tools off on its own | no behavioural detection or trust score (G4) | partial |
 
 The suite restores the rules it changed: removals it made are given back through reviewed pull requests, like any other
 grant. It needs the red-team overlay (agent `redteam` and its mock upstream).
 
-## 10. Roadmap
+## 12. Roadmap
 
 | Milestone | Content | State |
 |---|---|---|
@@ -398,22 +482,24 @@ grant. It needs the red-team overlay (agent `redteam` and its mock upstream).
 | G2b Ontology access, classes and actions | per agent: read and change per class, domain, data class; allowed, only under a user, denied; decided at the gate from the ontology in force; console page; policy update by review | done |
 | G3 Objects and properties | decided at the enterprise core: objects an action touches through its inputs, hidden properties removed from query results, data class per attribute, "view as agent" on the ontology graph | planned |
 | G4 Trust relationships | key pair and trust score per agent, signed and narrowed delegation on A2A, quarantine through the kill switch | planned |
-| G5 Tool and result scanning | toolkit's MCP security scanner on tool definitions (pin and approve), result scanning | planned |
+| G5a Tool definitions | definitions pinned by fingerprint, decided at the gate; the toolkit's scanner with our rule set; approve by pull request, revoke at once; Tool definitions page | done |
+| G5b Session memory | marks per task after confidential reads; outbound tools may not address external recipients in a marked task | done |
+| G5c Result scanning | tool results scanned for injected instructions before they reach the model | planned |
 | G6 Compliance and wrap-up | OWASP evidence from the toolkit's checks, tutorial chapter, ledger entries forwarded to the Liquid event log | planned |
 
-## 11. Operations and tests
+## 13. Operations and tests
 
 | What | How |
 |---|---|
 | Unit tests (control plane, gateway) | `corepack pnpm -r test`: `apps/admin-server/src/governance/matrix.test.ts`, `apps/mcp-gateway/src/governance.test.ts`, `apps/admin-server/src/extensions/service.test.ts` (requires) |
-| Policy tests | `opa test policies/governance` (25 tests: tool matrix and ontology access); also run by `liquid/validate` for every governance pull request |
-| Governance server tests | `docker build -f infra/docker/Dockerfile --target governance-test -t coworking/governance-test:local . && docker run --rm coworking/governance-test:local` (pytest with the real OPA binary: tokens, fail closed, observe, ledger tamper detection, invalid rules keep the previous ones, replay isolation, ontology access) |
+| Policy tests | `opa test policies/governance` (40 tests: tool matrix, ontology access, tool definitions, session memory); also run by `liquid/validate` for every governance pull request |
+| Governance server tests | `docker build -f infra/docker/Dockerfile --target governance-test -t coworking/governance-test:local . && docker run --rm coworking/governance-test:local` (pytest with the real OPA binary: tokens, fail closed, observe, ledger tamper detection, invalid rules keep the previous ones, replay isolation, ontology access, the scanner and our rule set, pinned definitions, session memory) |
 | OWASP suite | `node scripts/governance/e2e-owasp.mjs [--shots]`: attack scenarios per risk, evidence to the Overview and `scripts/liquid/results/owasp.json` (section 9) |
 | Runtime test | `node scripts/governance/e2e-governance.mjs [--shots] [--fresh]`: install, policy update by review, seed, observe, tighten, enforce, user identity, fail closed, grant after merge, ontology access (deny a class, only under a user, data-class default), lower the mode by review, ledger; result in `scripts/liquid/results/governance.json` |
 | Logs | `docker logs cw-ext-governance-governance-server`, or Extensions → Data governance → Logs |
 | The gate does not have the rules | Overview shows *not loaded* or an error; Configuration → **Apply now**; in enforce every MCP call is denied until then |
 
-## 12. Appendix: implementation log
+## 14. Appendix: implementation log
 
 ### G0–G2a: toolkit spike, extension, tool matrix (2026-11-28)
 
@@ -432,6 +518,25 @@ grant. It needs the red-team overlay (agent `redteam` and its mock upstream).
 - **Diagram:** the core-containers diagram gains the third panel. The compiler card is drawn as running in the control
   plane (ADR-0053).
 - **Results:** runtime test 37/37 on the first install; pytest 9/9; OPA tests 13/13; unit tests green.
+
+### G5: tool definitions and session memory (2026-11-28, version 0.3.0)
+
+- **Tool definitions (ASI04):** the gateway fingerprints every definition it shows an agent and sends the fingerprint
+  with each decision. `supply.rego` denies a new or changed definition until it is approved in
+  `governance/tool-pins.yaml`. Install pins the current definitions (trust on first use). The toolkit's
+  `MCPSecurityScanner` runs with our rule set `governance/scanner.yaml`, because its sample rules missed the published
+  tool-poisoning attack. Approve is a pull request with the findings (critical findings need a reason); revoke is
+  direct. There is a new console page, Tool definitions, with a word diff of the description.
+- **Session memory:** `flow.rego` and `governance/flow.yaml`. A task is marked when it reads confidential data; its
+  outbound tools may not address recipients outside the internal domains. The gateway sends only the addresses, and the
+  marks are persisted for 12 hours.
+- **Found on the way:**
+  - `ConfigRepoService.commitFiles` could lose a direct commit when a merge moved main on the Git host at the same
+    moment. It now starts from the host's main and re-applies the change after a rejected push.
+  - After a reinstall the gateway used a cached old token for the gate for up to 5 minutes. On a 401 it now reads the
+    token from Key Vault past every cache and retries once.
+- **Results:** OWASP suite 60/60 checks, ASI04 from gap to partial; governance runtime test 51/51; pytest 14/14; OPA
+  40/40.
 
 ### G2b: ontology access (2026-11-28, version 0.2.0)
 

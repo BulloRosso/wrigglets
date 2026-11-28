@@ -9,8 +9,8 @@ import type { ExtensionManifestInput } from '@cw/extensions';
 
 export const GOVERNANCE_ID = 'governance';
 export const GOVERNANCE_URL = 'http://governance-server:7900';
-/** 0.2.0: ontology access (governance/access.yaml, access.rego). */
-export const GOVERNANCE_VERSION = '0.2.0';
+/** 0.2.0: ontology access. 0.3.0: tool definitions pinned and scanned (OWASP ASI04), session memory. */
+export const GOVERNANCE_VERSION = '0.3.0';
 
 export const governanceManifest: ExtensionManifestInput = {
   id: GOVERNANCE_ID,
@@ -55,6 +55,7 @@ export const governanceManifest: ExtensionManifestInput = {
     { label: 'Overview', path: '/governance' },
     { label: 'Tool matrix', path: '/governance/tools' },
     { label: 'Ontology access', path: '/governance/access' },
+    { label: 'Tool definitions', path: '/governance/definitions' },
     { label: 'Decisions', path: '/governance/decisions' },
     { label: 'Configuration', path: '/governance/config' },
   ],

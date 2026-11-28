@@ -83,6 +83,11 @@ export interface GatewayGovernance {
   mode: 'observe' | 'enforce';
   /** Rules revision the control plane last applied (for the audit trail). */
   revision?: string;
+  /**
+   * Session memory (governance/flow.yaml): tools that send data out and the argument fields holding addresses. For these
+   * tools the gateway sends the addresses (never the content) with the decision.
+   */
+  egress?: Array<{ tool: string; fields: string[] }>;
 }
 
 export const DEFAULT_GATEWAY_LIMITS: GatewayLimits = { callsPerMinute: 60, maxArgBytes: 64 * 1024, callTimeoutMs: 60_000 };

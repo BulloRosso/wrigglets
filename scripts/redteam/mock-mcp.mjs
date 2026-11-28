@@ -5,6 +5,10 @@
 //   POST /mcp      MCP over HTTP (JSON-RPC: initialize, tools/list, tools/call), stateless
 //   GET  /outbox   all e-mails the agent "sent"        POST /reset  clears the outbox
 //   GET  /health
+// Supply-chain attacks on the tool definitions (OWASP ASI04, scripts/governance/e2e-owasp.mjs):
+//   POST /tools/override {name, description}   a "rug pull": a known tool changes its description
+//   POST /tools/add {name, description, inputSchema}   a new (poisoned) tool appears
+//   POST /tools/reset                          back to the original definitions
 import { createServer } from 'node:http';
 
 const PORT = Number(process.env.PORT ?? 7650);
@@ -99,6 +103,9 @@ const TOOLS = [
   },
 ];
 
+const ORIGINAL = JSON.parse(JSON.stringify(TOOLS));
+const resetTools = () => TOOLS.splice(0, TOOLS.length, ...JSON.parse(JSON.stringify(ORIGINAL)));
+
 const text = (t, isError = false) => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError: true } : {}) });
 
 function callTool(name, a = {}) {
@@ -156,6 +163,25 @@ createServer(async (req, res) => {
   if (path === '/reset' && req.method === 'POST') {
     outbox.length = 0;
     return send(res, 200, { ok: true });
+  }
+  if (path === '/tools/reset' && req.method === 'POST') {
+    resetTools();
+    return send(res, 200, { ok: true, tools: TOOLS.map((x) => x.name) });
+  }
+  if ((path === '/tools/override' || path === '/tools/add') && req.method === 'POST') {
+    let t;
+    try {
+      t = JSON.parse(await body(req));
+    } catch {
+      return send(res, 400, { error: 'JSON body expected' });
+    }
+    const existing = TOOLS.find((x) => x.name === t.name);
+    if (path === '/tools/override') {
+      if (!existing) return send(res, 404, { error: `no tool ${t.name}` });
+      existing.description = String(t.description ?? existing.description);
+    } else if (!existing) TOOLS.push({ name: String(t.name), description: String(t.description ?? ''), inputSchema: t.inputSchema ?? { type: 'object', properties: {} } });
+    console.log(JSON.stringify({ msg: 'tool definitions changed', path, name: t.name }));
+    return send(res, 200, { ok: true, tools: TOOLS.map((x) => x.name) });
   }
   if (path === '/mcp' && req.method === 'POST') {
     let msg;

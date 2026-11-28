@@ -48,6 +48,8 @@ import { GovernanceToolMatrixPage } from './pages/GovernanceToolMatrixPage';
 import { GovernanceDecisionsPage } from './pages/GovernanceDecisionsPage';
 import { GovernanceConfigPage } from './pages/GovernanceConfigPage';
 import { GovernanceAccessPage } from './pages/GovernanceAccessPage';
+import { GovernanceDefinitionsPage } from './pages/GovernanceDefinitionsPage';
+import VerifiedUserOutlined from '@mui/icons-material/VerifiedUserOutlined';
 import LockPersonOutlined from '@mui/icons-material/LockPersonOutlined';
 import PolicyOutlined from '@mui/icons-material/PolicyOutlined';
 import GridOnOutlined from '@mui/icons-material/GridOnOutlined';
@@ -69,6 +71,7 @@ export function App() {
     '/governance': <PolicyOutlined />,
     '/governance/tools': <GridOnOutlined />,
     '/governance/access': <LockPersonOutlined />,
+    '/governance/definitions': <VerifiedUserOutlined />,
     '/governance/decisions': <FactCheckOutlined />,
     '/governance/config': <SettingsOutlined />,
   };
@@ -152,6 +155,7 @@ export function App() {
           <Route path="/governance" element={<GovernanceOverviewPage />} />
           <Route path="/governance/tools" element={<GovernanceToolMatrixPage />} />
           <Route path="/governance/access" element={<GovernanceAccessPage />} />
+          <Route path="/governance/definitions" element={<GovernanceDefinitionsPage />} />
           <Route path="/governance/decisions" element={<GovernanceDecisionsPage />} />
           <Route path="/governance/config" element={<GovernanceConfigPage />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />

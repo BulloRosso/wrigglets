@@ -248,13 +248,21 @@ ${trailers({ 'Requested-By': by, 'Change-Id': randomUUID() })}`, author: personA
     if (!(await this.initialized())) throw new ConfigError(409, 'the config repository is not initialised');
     for (const p of Object.keys(changes)) if (!PATH_OK.test(p) || p.split('/').includes('..') || !MANAGED_PREFIXES.some((x) => p.startsWith(x)) || STORE_FILES(p)) throw new ConfigError(400, `path ${p} cannot be committed directly`);
     return this.serial(async () => {
-      const main = (await this.git.rev('main'))!;
       this.guard(Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== null)) as Record<string, string>);
-      const head = await this.git.commit({ ref: 'main', parent: main, changes, message: `console: ${what}\n\n${trailers({ 'Requested-By': by, 'Change-Id': randomUUID() })}`, author: personAuthor(by), committer: SYSTEM });
-      if (head && this.meta.applied === main) this.meta.applied = head;
-      await this.persist();
-      if (head && this.forge && !(await this.forge.push(this.git, 'refs/heads/main'))) await this.syncUnlocked();
-      return head;
+      const message = `console: ${what}\n\n${trailers({ 'Requested-By': by, 'Change-Id': randomUUID() })}`;
+      // Unlike a store capture (re-exported by the next capture), these files exist only in this commit: it must land on
+      // the host's main. Start from the host's main; when the push is rejected (a merge just moved it), take the host's
+      // main again and apply the same changes on top.
+      for (let attempt = 0; attempt < 4; attempt++) {
+        if (this.forge) await this.syncUnlocked().catch(() => undefined);
+        const main = (await this.git.rev('main'))!;
+        const head = await this.git.commit({ ref: 'main', parent: main, changes, message, author: personAuthor(by), committer: SYSTEM });
+        if (!head) return null; // main already has these files
+        if (this.meta.applied === main) this.meta.applied = head;
+        await this.persist();
+        if (!this.forge || (await this.forge.push(this.git, 'refs/heads/main'))) return head;
+      }
+      throw new ConfigError(409, 'main kept moving on the Git host: the change was not applied, try again');
     });
   }
 

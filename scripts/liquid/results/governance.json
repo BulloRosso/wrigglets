@@ -1,0 +1,286 @@
+{
+  "startedAt": "2026-11-28T17:42:09.834Z",
+  "checks": [
+    {
+      "name": "Liquid Enterprise is installed (required)",
+      "ok": true,
+      "detail": "installed",
+      "atMs": 221
+    },
+    {
+      "name": "install is offered after Liquid",
+      "ok": true,
+      "detail": "not blocked",
+      "atMs": 263
+    },
+    {
+      "name": "governance installed with its service running",
+      "ok": true,
+      "detail": "governance-server:running",
+      "atMs": 11520
+    },
+    {
+      "name": "Liquid cannot be uninstalled while governance is installed",
+      "ok": true,
+      "atMs": 11525
+    },
+    {
+      "name": "access policy in force",
+      "ok": true,
+      "atMs": 13759
+    },
+    {
+      "name": "tool matrix seeded from the allow-list (service and every role)",
+      "ok": true,
+      "detail": "demo__fx_rate, demo__supplier_lookup",
+      "atMs": 17798
+    },
+    {
+      "name": "mode starts at observe",
+      "ok": true,
+      "atMs": 17798
+    },
+    {
+      "name": "policy and tests are in the config repository",
+      "ok": true,
+      "atMs": 17828
+    },
+    {
+      "name": "the allow-list editor defers to the tool matrix",
+      "ok": true,
+      "atMs": 17835
+    },
+    {
+      "name": "observe: the call goes through",
+      "ok": true,
+      "detail": "{\"from\":\"EUR\",\"to\":\"USD\",\"rate\":1.08,\"asOf\":\"2026-11-28\"}",
+      "atMs": 18212
+    },
+    {
+      "name": "observe: the decision is in the ledger (service identity, allowed)",
+      "ok": true,
+      "detail": "allowed by rule demo__fx_rate",
+      "atMs": 18223
+    },
+    {
+      "name": "preview: removing access is classified as tightening",
+      "ok": true,
+      "detail": "tighten",
+      "atMs": 18334
+    },
+    {
+      "name": "preview: replay shows the recent call would be denied",
+      "ok": true,
+      "detail": "{\"calls\":6,\"changes\":[{\"agent\":\"max\",\"tool\":\"demo__fx_rate\",\"identity\":\"service\",\"lastSeen\":\"2026-11-28T17:42:28.024226+00:00\",\"before\":\"allow\",\"after\":\"deny\",\"rule\":\"demo__fx_rate\"}]}",
+      "atMs": 18334
+    },
+    {
+      "name": "removing access is applied directly (commit on main)",
+      "ok": true,
+      "detail": "1e11fb4c5f0a9fcbcb1f77587a7449575d90935b",
+      "atMs": 18838
+    },
+    {
+      "name": "observe: still not blocked, recorded as would deny",
+      "ok": true,
+      "atMs": 22874
+    },
+    {
+      "name": "observe: ledger says would_deny with the reason",
+      "ok": true,
+      "detail": "rule demo__fx_rate does not allow demo__fx_rate without a signed-in person (service identity)",
+      "atMs": 22897
+    },
+    {
+      "name": "raising the mode is applied directly",
+      "ok": true,
+      "atMs": 23363
+    },
+    {
+      "name": "enforce: the service identity is blocked",
+      "ok": true,
+      "detail": "Denied by data governance: rule demo__fx_rate does not allow demo__fx_rate without a signed-in person (service identity)",
+      "atMs": 27728
+    },
+    {
+      "name": "enforce: the tool is not listed for the service identity",
+      "ok": true,
+      "atMs": 27938
+    },
+    {
+      "name": "enforce: allowed under a user with a role (platform admin holds every agent role)",
+      "ok": true,
+      "detail": "{\"from\":\"EUR\",\"to\":\"USD\",\"rate\":1.08,\"asOf\":\"2026-11-28\"}",
+      "atMs": 30529
+    },
+    {
+      "name": "enforce: listed for that user",
+      "ok": true,
+      "atMs": 30818
+    },
+    {
+      "name": "enforce: denied under a person without a role for the agent",
+      "ok": true,
+      "detail": "Denied by data governance: rule demo__fx_rate does not allow demo__fx_rate for nobody@example.com (roles for max: )",
+      "atMs": 31230
+    },
+    {
+      "name": "enforce: a non-interactive task counts as the service identity",
+      "ok": true,
+      "atMs": 31620
+    },
+    {
+      "name": "ledger: the allowed user call names the person and the roles",
+      "ok": true,
+      "detail": "admin@example.local admin,approver,user",
+      "atMs": 31812
+    },
+    {
+      "name": "enforce: governance server down → blocked (fail closed)",
+      "ok": true,
+      "detail": "Denied by data governance: governance server not reachable: TimeoutError: The operation was aborted due to timeout",
+      "atMs": 34937
+    },
+    {
+      "name": "granting access becomes a proposal with a pull request",
+      "ok": true,
+      "detail": "http://127.0.0.1:3300/liquid/config/pulls/16",
+      "atMs": 60318
+    },
+    {
+      "name": "the proposal passed liquid/validate (schemas, opa check, opa test)",
+      "ok": true,
+      "atMs": 60318
+    },
+    {
+      "name": "the matrix shows the pending review",
+      "ok": true,
+      "atMs": 60336
+    },
+    {
+      "name": "before the merge: still blocked",
+      "ok": true,
+      "atMs": 60552
+    },
+    {
+      "name": "after the merge: the service identity may call the tool again",
+      "ok": true,
+      "atMs": 72192
+    },
+    {
+      "name": "after the merge: the allow-list still follows the matrix",
+      "ok": true,
+      "atMs": 72195
+    },
+    {
+      "name": "ontology access: before any rule the agent reads customers",
+      "ok": true,
+      "atMs": 72777
+    },
+    {
+      "name": "ontology access: the classes of the ontology are known",
+      "ok": true,
+      "atMs": 72807
+    },
+    {
+      "name": "ontology access: denying a class is tightening",
+      "ok": true,
+      "detail": "1 actions",
+      "atMs": 72857
+    },
+    {
+      "name": "ontology access: applied directly",
+      "ok": true,
+      "atMs": 73334
+    },
+    {
+      "name": "ontology access: reading Customer is denied",
+      "ok": true,
+      "detail": "Denied by data governance: ontology access: sofa-horst may not read Customer (class Customer: deny)",
+      "atMs": 73541
+    },
+    {
+      "name": "ontology access: other classes of the same domain still readable",
+      "ok": true,
+      "atMs": 77732
+    },
+    {
+      "name": "ontology access: the denied tool is not listed",
+      "ok": true,
+      "atMs": 78125
+    },
+    {
+      "name": "ontology access: deny → only under a user is a pull request",
+      "ok": true,
+      "detail": "http://127.0.0.1:3300/liquid/config/pulls/17",
+      "atMs": 84003
+    },
+    {
+      "name": "ontology access: under a user with a role the agent reads customers",
+      "ok": true,
+      "atMs": 93635
+    },
+    {
+      "name": "ontology access: as the service identity it still may not",
+      "ok": true,
+      "detail": "Denied by data governance: ontology access: sofa-horst may not read Customer (class Customer: user, only when a signed-in person is behind the task)",
+      "atMs": 94104
+    },
+    {
+      "name": "ontology access: a data-class default that takes access away is applied directly",
+      "ok": true,
+      "detail": "6 actions",
+      "atMs": 94642
+    },
+    {
+      "name": "ontology access: removing the restriction is a pull request",
+      "ok": true,
+      "atMs": 99845
+    },
+    {
+      "name": "lowering the mode becomes a proposal",
+      "ok": true,
+      "atMs": 114281
+    },
+    {
+      "name": "mode observe after the merge",
+      "ok": true,
+      "atMs": 119009
+    },
+    {
+      "name": "ledger: hash chain and signatures intact",
+      "ok": true,
+      "detail": "82 entries",
+      "atMs": 119027
+    },
+    {
+      "name": "ledger: has policy_updated",
+      "ok": true,
+      "atMs": 119042
+    },
+    {
+      "name": "ledger: has rules_change_committed",
+      "ok": true,
+      "atMs": 119042
+    },
+    {
+      "name": "ledger: has rules_change_proposed",
+      "ok": true,
+      "atMs": 119042
+    },
+    {
+      "name": "ledger: has mode_change_requested",
+      "ok": true,
+      "atMs": 119042
+    }
+  ],
+  "metrics": {
+    "installMs": 8037,
+    "tightenAppliedMs": 531,
+    "enforceAfterMs": 8798,
+    "grantAfterMergeMs": 9241
+  },
+  "ok": true,
+  "finishedAt": "2026-11-28T17:44:20.352Z",
+  "durationMs": 130517
+}

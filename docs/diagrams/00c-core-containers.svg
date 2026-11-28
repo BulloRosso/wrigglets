@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="780" viewBox="0 0 1200 780" font-family="Roboto, 'Segoe UI', Arial, sans-serif">
-  <title>Core containers and their responsibilities: agent platform and Liquid Enterprise extension</title>
-  <desc>Left: the six core containers of the agent platform (control plane, agents, tool gateway, AI gateway, identity, secret store). Right: the Liquid Enterprise extension (Git host, compiler, enterprise core, database, open lake). Agents reach business data only through the tool gateway and the enterprise core.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1120" viewBox="0 0 1200 1120" font-family="Roboto, 'Segoe UI', Arial, sans-serif">
+  <title>Core containers and their responsibilities: agent platform, Liquid Enterprise extension, data governance extension</title>
+  <desc>Top left: the six core containers of the agent platform (control plane, agents, tool gateway, AI gateway, identity, secret store). Top right: the Liquid Enterprise extension (Git host, compiler running in the control plane, enterprise core, database, open lake). Bottom: the data governance extension on the Agent Governance Toolkit (audit ledger, policy gate, access rules: tool matrix and ontology access; compliance checks; trust registry and tool scanner planned). The tool gateway asks the policy gate before every MCP tool call; the control plane applies the rules and reads the ledger; the rules live in the config repository on the Git host. Agents reach business data only through the tool gateway and the enterprise core.</desc>
   <style>
     .t { font-size: 22px; font-weight: 600; fill: #1d2733; }
     .st { font-size: 13px; fill: #5b6777; }
@@ -12,25 +12,34 @@
     .lbl { font-size: 11px; fill: #37414f; text-anchor: middle; }
     .lbl-l { font-size: 11px; fill: #37414f; }
     .ln { fill: none; stroke: #5b6777; stroke-width: 1.5; }
+    .ln-p { fill: none; stroke: #5b6777; stroke-width: 1.5; stroke-dasharray: 5 4; }
     .pan-ag { fill: #f3faf9; stroke: #00796b; stroke-width: 1.5; }
     .pan-da { fill: #f3f7fd; stroke: #1f5fad; stroke-width: 1.5; }
+    .pan-go { fill: #f8f5fc; stroke: #6a3fa0; stroke-width: 1.5; }
     .card { fill: #ffffff; stroke: #c9d1dc; stroke-width: 1.5; }
     .card-v { fill: #ffffff; stroke: #1f5fad; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .card-vg { fill: #ffffff; stroke: #6a3fa0; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .card-p { fill: #fbfbfc; stroke: #c9d1dc; stroke-width: 1.5; stroke-dasharray: 3 3; }
     .ib-ag { fill: #e0f2f1; }
     .ib-da { fill: #e8f0fb; }
+    .ib-go { fill: #efe7f8; }
     .ic-ag { fill: none; stroke: #00796b; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
     .ic-da { fill: none; stroke: #1f5fad; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    .ic-go { fill: none; stroke: #6a3fa0; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
     .dot-ag { fill: #00796b; }
     .dot-da { fill: #1f5fad; }
     .ag-b { fill: #00796b; }
     .da-b { fill: #1f5fad; }
+    .go-b { fill: #6a3fa0; }
+    .pl { font-size: 10px; font-weight: 700; fill: #6a3fa0; }
   </style>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6777"/></marker>
   </defs>
-  <rect width="1200" height="780" fill="#ffffff"/>
+  <rect width="1200" height="1120" fill="#ffffff"/>
   <text x="40" y="44" class="t">Core containers and what each one is responsible for</text>
-  <text x="40" y="68" class="st">Left: the agent platform, which runs on its own. Right: the Liquid Enterprise extension, which adds data, meaning and rules.</text>
+  <text x="40" y="68" class="st">Top: the agent platform, which runs on its own, and the Liquid Enterprise extension, which adds data, meaning and rules.</text>
+  <text x="40" y="86" class="st">Bottom: the data governance extension, which decides who may do what and keeps the proof; it needs the other two.</text>
 
   <!-- panels -->
   <rect x="40" y="96" width="500" height="648" rx="12" class="pan-ag"/>
@@ -43,7 +52,13 @@
   <text x="776" y="125" class="tag">DATA EXTENSION</text>
   <text x="848" y="126" class="ph">Data, meaning and rules you own</text>
 
-  <!-- connectors between the two parts (drawn in the gutter) -->
+  <rect x="40" y="784" width="1120" height="312" rx="12" class="pan-go"/>
+  <rect x="56" y="796" width="170" height="24" rx="12" class="go-b"/>
+  <text x="141" y="813" class="tag">GOVERNANCE EXTENSION</text>
+  <text x="238" y="814" class="ph">Who may do what, and the proof of it</text>
+  <text x="1144" y="814" class="c">on the Agent Governance Toolkit</text>
+
+  <!-- connectors between agent platform and data extension (drawn in the gutter) -->
   <path d="M524,176 L716,176" class="ln" marker-start="url(#a)" marker-end="url(#a)"/>
   <text x="620" y="168" class="lbl">config repository, reviews</text>
   <path d="M524,204 L600,204 L600,372 L716,372" class="ln" marker-end="url(#a)"/>
@@ -51,6 +66,20 @@
   <text x="608" y="297" class="lbl-l">serves policy</text>
   <path d="M524,396 L716,396" class="ln" marker-end="url(#a)"/>
   <text x="620" y="414" class="lbl">typed actions (MCP)</text>
+
+  <!-- connectors to the governance extension -->
+  <!-- tool gateway asks the policy gate before every call -->
+  <path d="M524,424 L572,424 L572,846" class="ln" marker-end="url(#a)"/>
+  <text x="566" y="590" class="lbl" transform="rotate(-90 566 590)">asks before every tool call</text>
+  <!-- enterprise core: object and property decisions (planned) -->
+  <path d="M716,420 L686,420 L686,846" class="ln-p" marker-end="url(#a)"/>
+  <text x="680" y="610" class="lbl" transform="rotate(-90 680 610)">object and property decisions (planned)</text>
+  <!-- control plane applies the rules and reads the ledger -->
+  <path d="M56,196 L24,196 L24,762 L120,762 L120,784" class="ln" marker-end="url(#a)"/>
+  <text x="132" y="776" class="lbl-l">applies rules, reads the ledger</text>
+  <!-- the rules live in the config repository -->
+  <path d="M1144,196 L1180,196 L1180,876 L1144,876" class="ln" marker-end="url(#a)"/>
+  <text x="1188" y="520" class="lbl" transform="rotate(90 1188 520)">rules in the config repository, reviewed</text>
 
   <!-- ===== left: agent platform ===== -->
   <!-- control plane -->
@@ -117,12 +146,12 @@
   <text x="796" y="192" class="d">Holds the company's desired state: every change</text>
   <text x="796" y="210" class="d">is a pull request with checks and an owner's review.</text>
 
-  <!-- compiler -->
-  <rect x="716" y="240" width="428" height="88" rx="10" class="card"/>
+  <!-- compiler (runs inside the control plane since ADR-0053, so drawn dashed: not a container of its own) -->
+  <rect x="716" y="240" width="428" height="88" rx="10" class="card-v"/>
   <rect x="732" y="260" width="48" height="48" rx="10" class="ib-da"/>
   <g transform="translate(738,266) scale(1.5)" class="ic-da"><path d="M9 4c-2 0-3 1-3 3v2c0 1.5-1 2.5-2 3 1 .5 2 1.5 2 3v2c0 2 1 3 3 3"/><path d="M15 4c2 0 3 1 3 3v2c0 1.5 1 2.5 2 3-1 .5-2 1.5-2 3v2c0 2-1 3-3 3"/></g>
   <text x="796" y="270" class="h">Compiler</text>
-  <text x="1128" y="270" class="c">ontology-compiler</text>
+  <text x="1128" y="270" class="c">in the control plane</text>
   <text x="796" y="292" class="d">Checks and compiles the business description and</text>
   <text x="796" y="310" class="d">the policies for every draft and proposal.</text>
 
@@ -157,4 +186,63 @@
   <text x="716" y="668" class="d">The extension is installed from the admin console.</text>
   <text x="716" y="686" class="d">Agents reach business data only through the tool gateway</text>
   <text x="716" y="704" class="d">and the enterprise core; there is no other way in.</text>
+
+  <!-- ===== bottom: governance extension ===== -->
+  <!-- audit ledger (volume) -->
+  <rect x="56" y="832" width="352" height="88" rx="10" class="card-vg"/>
+  <rect x="72" y="852" width="48" height="48" rx="10" class="ib-go"/>
+  <g transform="translate(78,858) scale(1.5)" class="ic-go"><path d="M10 14a4 4 0 0 1 0-5.6l2-2a4 4 0 0 1 5.6 5.6l-1 1"/><path d="M14 10a4 4 0 0 1 0 5.6l-2 2a4 4 0 0 1-5.6-5.6l1-1"/></g>
+  <text x="136" y="862" class="h">Audit ledger</text>
+  <text x="392" y="862" class="c">governance-data</text>
+  <text x="136" y="884" class="d">Every decision and rule change, hash-</text>
+  <text x="136" y="902" class="d">chained and signed. Storage, not a container.</text>
+
+  <!-- policy gate -->
+  <rect x="424" y="832" width="352" height="88" rx="10" class="card" style="stroke:#6a3fa0;stroke-width:2"/>
+  <rect x="440" y="852" width="48" height="48" rx="10" class="ib-go"/>
+  <g transform="translate(446,858) scale(1.5)" class="ic-go"><path d="M12 4v16M7 20h10M5 8h14"/><path d="M5 8l-2.5 6a2.5 2.5 0 0 0 5 0z"/><path d="M19 8l-2.5 6a2.5 2.5 0 0 0 5 0z"/></g>
+  <text x="504" y="862" class="h">Policy gate</text>
+  <text x="760" y="862" class="c">governance-server</text>
+  <text x="504" y="884" class="d">Decides every MCP tool call before it runs;</text>
+  <text x="504" y="902" class="d">observe or enforce, fails closed.</text>
+
+  <!-- tool matrix and rules (files in the config repository) -->
+  <rect x="792" y="832" width="352" height="88" rx="10" class="card-vg"/>
+  <rect x="808" y="852" width="48" height="48" rx="10" class="ib-go"/>
+  <g transform="translate(814,858) scale(1.5)" class="ic-go"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16"/></g>
+  <text x="872" y="862" class="h">Access rules</text>
+  <text x="1128" y="862" class="c">governance/</text>
+  <text x="872" y="884" class="d">Tool matrix per identity, and which</text>
+  <text x="872" y="902" class="d">ontology classes it may read or change.</text>
+
+  <!-- compliance checks -->
+  <rect x="56" y="932" width="352" height="88" rx="10" class="card"/>
+  <rect x="72" y="952" width="48" height="48" rx="10" class="ib-go"/>
+  <g transform="translate(78,958) scale(1.5)" class="ic-go"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9.5 4h5v3h-5z"/><path d="M9 13l2 2 4-4"/></g>
+  <text x="136" y="962" class="h">Compliance checks</text>
+  <text x="392" y="962" class="c">opa check, test</text>
+  <text x="136" y="984" class="d">Every rule change is checked and tested</text>
+  <text x="136" y="1002" class="d">before review; OWASP agentic top 10.</text>
+
+  <!-- trust registry (planned) -->
+  <rect x="424" y="932" width="352" height="88" rx="10" class="card-p"/>
+  <rect x="440" y="952" width="48" height="48" rx="10" class="ib-go"/>
+  <g transform="translate(446,958) scale(1.5)" class="ic-go"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3 19c0-3 2.5-5 5-5s5 2 5 5"/><path d="M11 19c0-3 2.5-5 5-5s5 2 5 5"/></g>
+  <text x="504" y="962" class="h">Trust registry</text>
+  <text x="760" y="962" class="pl" text-anchor="end">PLANNED</text>
+  <text x="504" y="984" class="d">Key pair and trust score per agent;</text>
+  <text x="504" y="1002" class="d">signed, narrowed delegation.</text>
+
+  <!-- tool scanner (planned) -->
+  <rect x="792" y="932" width="352" height="88" rx="10" class="card-p"/>
+  <rect x="808" y="952" width="48" height="48" rx="10" class="ib-go"/>
+  <g transform="translate(814,958) scale(1.5)" class="ic-go"><circle cx="11" cy="11" r="6"/><path d="M15.5 15.5L20 20M9 11h4M11 9v4"/></g>
+  <text x="872" y="962" class="h">Tool scanner</text>
+  <text x="1128" y="962" class="pl" text-anchor="end">PLANNED</text>
+  <text x="872" y="984" class="d">Flags poisoned or changed tool</text>
+  <text x="872" y="1002" class="d">definitions and injected results.</text>
+
+  <!-- note -->
+  <text x="56" y="1052" class="d">Installed from the admin console on top of the data extension. Removing access applies at once; granting access is a pull request that an owner reviews.</text>
+  <text x="56" y="1070" class="d">Dashed cards are storage or files, not containers; cards marked PLANNED are not built yet.</text>
 </svg>

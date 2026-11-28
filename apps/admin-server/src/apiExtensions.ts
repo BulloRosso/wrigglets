@@ -46,6 +46,9 @@ import type { PlaybookService } from './liquid/playbooks.js';
 import type { ApprovalService } from './liquid/approvals.js';
 import { captureEdits, liquidConfigInternalRouter, liquidConfigRouter, liquidForgeRouter, type LiquidConfigDeps } from './liquid/configApi.js';
 import type { ExtensionService } from './extensions/service.js';
+import { governanceRouter } from './governance/api.js';
+import { GOVERNANCE_ID } from './governance/manifest.js';
+import type { GovernanceService } from './governance/service.js';
 
 export interface ExtensionDeps {
   config: Config;
@@ -78,6 +81,8 @@ export interface ExtensionDeps {
   liquidApprovals?: ApprovalService;
   liquidApps?: AppRegistry;
   liquidHealth?: () => Promise<LiquidHealth>;
+  /** Data governance (ADR-0055): tool matrix, policy gate, audit ledger. */
+  governance?: GovernanceService;
 }
 
 const SECRET_NAME = /^[0-9a-zA-Z-]{1,127}$/;
@@ -200,9 +205,11 @@ export function extensionRouter(d: ExtensionDeps, by: (req: Request) => string):
     await d.audit.write({ by: by(req), action: 'gateway.upstream.delete', target: req.params.name });
     res.status(204).end();
   });
-  r.get('/agents/:id/tools', (req, res) => res.json({ allowedTools: d.gateway.allowedTools(req.params.id) }));
+  r.get('/agents/:id/tools', (req, res) => res.json({ allowedTools: d.gateway.allowedTools(req.params.id), governedBy: d.extensions.isInstalled(GOVERNANCE_ID) ? 'tool-matrix' : undefined }));
   r.put('/agents/:id/tools', async (req, res) => {
     if (!d.registry.get(req.params.id)) throw new HttpError(404, 'agent not found');
+    // while data governance is installed the allow-lists follow its tool matrix (one place to grant and remove access)
+    if (d.extensions.isInstalled(GOVERNANCE_ID)) throw new HttpError(409, 'Tool access is managed in the governance tool matrix (Governance → Tool matrix).');
     const { allowedTools } = z.object({ allowedTools: z.array(z.string().regex(/^[a-z0-9_*-]{1,100}$/)).max(100) }).parse(req.body);
     await d.gateway.setAllowedTools(req.params.id, allowedTools);
     await d.audit.write({ by: by(req), action: 'gateway.allow', target: req.params.id, details: { allowedTools } });
@@ -386,6 +393,7 @@ export function extensionRouter(d: ExtensionDeps, by: (req: Request) => string):
   if (d.liquidApps) r.use(appsRouter(d.extensions, d.liquidApps, by, d.oauth, d.audit));
   // the guided tutorial (ADR-0054): demo world, whitelisted actions, the prepared D3 proposal, local Git host login
   r.use(tutorialRouter({ ext: d.extensions, policy: d.liquidPolicy, processes: d.liquidProcesses, playbooks: d.liquidPlaybooks, gateway: d.gateway, killSwitch: d.killSwitch, repo: d.liquidConfig?.repo, audit: d.audit }, by));
+  if (d.governance) r.use(governanceRouter(d.extensions, d.governance, d.audit, by));
   if (d.liquidHealth) {
     const health = d.liquidHealth;
     r.get('/liquid/health', requireExtension(d.extensions, LIQUID_ID), async (_req, res, next) => health().then((h) => res.json(h), next));

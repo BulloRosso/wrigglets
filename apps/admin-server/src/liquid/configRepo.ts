@@ -114,6 +114,8 @@ export class ConfigRepoService {
   gate: () => boolean = () => true;
   /** Called after main changed through a proposal or a reconcile applied something (e.g. to rebuild the OPA bundle). */
   onApplied?: () => void;
+  /** More checks for proposals (e.g. the governance extension validates governance/**); see validateInto. */
+  extraChecks: Array<(files: Record<string, string>, paths: string[]) => Promise<Check[]>> = [];
   /** The Git host (Forgejo, GitHub, Azure DevOps): proposals become pull requests, decisions happen there (ADR-0049). */
   forge?: Forge;
   /** URL of a proposal in the admin console (for commit statuses). */
@@ -233,6 +235,25 @@ ${trailers({ 'Requested-By': by, 'Change-Id': randomUUID() })}`, author: personA
         // main moved on the host meanwhile (a merge): take the host's main, the next capture/reconcile settles it
         await this.syncUnlocked();
       }
+      return head;
+    });
+  }
+
+  /**
+   * A change that is applied without review (it only tightens, e.g. removing access from the governance tool matrix):
+   * one commit on main with the given files, author = the signed-in admin, pushed to the Git host. Files outside the
+   * stores, so the applied revision moves with it when nothing else was pending.
+   */
+  async commitFiles(by: string, what: string, changes: Record<string, string | null>): Promise<string | null> {
+    if (!(await this.initialized())) throw new ConfigError(409, 'the config repository is not initialised');
+    for (const p of Object.keys(changes)) if (!PATH_OK.test(p) || p.split('/').includes('..') || !MANAGED_PREFIXES.some((x) => p.startsWith(x)) || STORE_FILES(p)) throw new ConfigError(400, `path ${p} cannot be committed directly`);
+    return this.serial(async () => {
+      const main = (await this.git.rev('main'))!;
+      this.guard(Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== null)) as Record<string, string>);
+      const head = await this.git.commit({ ref: 'main', parent: main, changes, message: `console: ${what}\n\n${trailers({ 'Requested-By': by, 'Change-Id': randomUUID() })}`, author: personAuthor(by), committer: SYSTEM });
+      if (head && this.meta.applied === main) this.meta.applied = head;
+      await this.persist();
+      if (head && this.forge && !(await this.forge.push(this.git, 'refs/heads/main'))) await this.syncUnlocked();
       return head;
     });
   }
@@ -576,6 +597,7 @@ ${trailers({ 'Requested-By': by, 'Change-Id': randomUUID() })}`, author: personA
         checks.push({ name: 'policies: opa check + opa test', ok: r.ok, errors: r.errors.length ? r.errors : undefined });
       }
     }
+    for (const extra of this.extraChecks) checks.push(...(await extra(files, p.paths).catch((err: Error) => [{ name: 'extension checks', ok: false, detail: err.message }])));
     // owners come from main's OWNERS.yaml, never from the proposal itself
     const owners = ownersFile.safeParse(YAML.parse(baseFiles['OWNERS.yaml'] ?? DEFAULT_OWNERS));
     p.owners = owners.success ? requiredOwners(owners.data, p.paths, classOwners) : [{ for: 'OWNERS.yaml invalid', owners: ['role:Platform.Admin'] }];

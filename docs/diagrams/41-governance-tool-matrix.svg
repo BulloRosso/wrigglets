@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" viewBox="0 0 1200 600" font-family="Roboto, 'Segoe UI', Arial, sans-serif">
+  <title>Data governance: how the tool matrix decides</title>
+  <desc>First the identity is resolved: a task requested interactively by a signed-in person runs under that user; schedules, delegations from other agents and calls outside a task step run as the service identity. Then the most specific pattern of the agent's rules that matches the tool decides. For the service identity the cell's service flag counts; for a user, one of the person's roles for this agent or the person's name in the cell. No matching pattern means denied.</desc>
+  <style>
+    .t { font-size: 22px; font-weight: 600; fill: #1d2733; }
+    .st { font-size: 13px; fill: #5b6777; }
+    .h { font-size: 15px; font-weight: 600; fill: #1d2733; }
+    .d { font-size: 12px; fill: #37414f; }
+    .c { font-size: 12px; fill: #37414f; font-family: 'Roboto Mono', Consolas, monospace; }
+    .ch { font-size: 12px; font-weight: 700; fill: #1d2733; }
+    .lbl { font-size: 11px; fill: #37414f; text-anchor: middle; }
+    .ln { fill: none; stroke: #5b6777; stroke-width: 1.5; }
+    .card { fill: #ffffff; stroke: #c9d1dc; stroke-width: 1.5; }
+    .q { fill: #f8f5fc; stroke: #6a3fa0; stroke-width: 1.5; }
+    .svc { fill: #e8f5e9; stroke: #2e7d32; stroke-width: 1.5; }
+    .usr { fill: #e8f0fb; stroke: #1f5fad; stroke-width: 1.5; }
+    .row { fill: #f6f8fa; }
+    .hit { fill: #efe7f8; }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b6777"/></marker>
+  </defs>
+  <rect width="1200" height="600" fill="#ffffff"/>
+  <text x="40" y="44" class="t">How the tool matrix decides</text>
+  <text x="40" y="68" class="st">Two questions: who is behind the call, and which rule of the agent matches the tool most specifically.</text>
+
+  <!-- step 1: identity -->
+  <text x="40" y="108" class="h">1  Who is behind the call?</text>
+  <rect x="40" y="124" width="300" height="76" rx="10" class="q"/>
+  <text x="56" y="150" class="d">Step context the agent registered:</text>
+  <text x="56" y="170" class="d">requested interactively by a signed-in</text>
+  <text x="56" y="188" class="d">person?</text>
+
+  <path d="M340,150 L400,150 L400,140 L430,140" class="ln" marker-end="url(#a)"/>
+  <text x="385" y="133" class="lbl">yes</text>
+  <rect x="430" y="110" width="330" height="70" rx="10" class="usr"/>
+  <text x="446" y="134" class="h">Under a user</text>
+  <text x="446" y="154" class="d">The person's roles for this agent: as in the</text>
+  <text x="446" y="170" class="d">ID token (all agents + this agent; admin = all)</text>
+
+  <path d="M340,180 L400,180 L400,224 L430,224" class="ln" marker-end="url(#a)"/>
+  <text x="385" y="210" class="lbl">no</text>
+  <rect x="430" y="192" width="330" height="70" rx="10" class="svc"/>
+  <text x="446" y="216" class="h">Service identity</text>
+  <text x="446" y="236" class="d">Schedules, delegations from other agents,</text>
+  <text x="446" y="252" class="d">calls outside a task step</text>
+
+  <rect x="800" y="110" width="360" height="152" rx="10" class="card"/>
+  <text x="816" y="134" class="h">A cell of the matrix</text>
+  <text x="816" y="158" class="c">service: true | false</text>
+  <text x="816" y="178" class="c">roles:   [user, approver, admin]</text>
+  <text x="816" y="198" class="c">people:  [anna@example.com]</text>
+  <text x="816" y="224" class="d">Service identity: service must be true.</text>
+  <text x="816" y="242" class="d">User: one role in roles, or named in people.</text>
+
+  <!-- step 2: most specific pattern -->
+  <text x="40" y="310" class="h">2  Which rule decides? The most specific matching pattern</text>
+  <text x="40" y="330" class="st">Rules of agent sofa-horst (example). Specific = most characters other than *. Equally specific patterns must all allow. No pattern: denied.</text>
+
+  <rect x="40" y="344" width="720" height="30" class="row"/>
+  <text x="56" y="364" class="ch">Pattern</text>
+  <text x="260" y="364" class="ch">Service</text>
+  <text x="360" y="364" class="ch">Roles</text>
+  <text x="560" y="364" class="ch">People</text>
+  <text x="56" y="396" class="c">crm__*</text>
+  <text x="260" y="396" class="d">no</text>
+  <text x="360" y="396" class="d">approver</text>
+  <text x="560" y="396" class="d">anna@example.com</text>
+  <rect x="40" y="410" width="720" height="30" class="hit"/>
+  <text x="56" y="430" class="c">crm__list_customers</text>
+  <text x="260" y="430" class="d">yes</text>
+  <text x="360" y="430" class="d">user, approver, admin</text>
+  <text x="560" y="430" class="d">—</text>
+  <text x="56" y="464" class="c">web__*</text>
+  <text x="260" y="464" class="d">no</text>
+  <text x="360" y="464" class="d">—</text>
+  <text x="560" y="464" class="d">— (a deny rule)</text>
+
+  <rect x="800" y="344" width="360" height="232" rx="10" class="card"/>
+  <text x="816" y="370" class="h">Decisions</text>
+  <text x="816" y="396" class="c">crm__list_customers</text>
+  <text x="816" y="414" class="d">service identity → allowed (exact rule)</text>
+  <text x="816" y="442" class="c">crm__create_order</text>
+  <text x="816" y="460" class="d">service identity → denied (crm__*)</text>
+  <text x="816" y="478" class="d">user with role approver → allowed</text>
+  <text x="816" y="496" class="d">anna@example.com → allowed (named)</text>
+  <text x="816" y="524" class="c">web__search</text>
+  <text x="816" y="542" class="d">anyone → denied (deny rule)</text>
+  <text x="816" y="562" class="d">mail__send → denied (no rule)</text>
+
+  <text x="40" y="510" class="d">On install the matrix keeps today's behaviour: every pattern of an agent's allow-list becomes a rule</text>
+  <text x="40" y="528" class="d">that allows the service identity and every role. While governance is installed, the gateway allow-list</text>
+  <text x="40" y="546" class="d">is derived from the matrix (every pattern that grants anything), so there is one place to change access.</text>
+</svg>

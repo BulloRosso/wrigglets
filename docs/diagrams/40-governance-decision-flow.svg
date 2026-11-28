@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="560" viewBox="0 0 1200 560" font-family="Roboto, 'Segoe UI', Arial, sans-serif">
+  <title>Data governance: the path of one MCP tool call</title>
+  <desc>An agent calls an MCP tool. The tool gateway runs its own checks (fresh configuration, kill switch, allow-list that follows the tool matrix, limits), then asks the policy gate of the governance server, which evaluates the tool matrix in OPA and writes the decision to the audit ledger. In observe mode a deny is recorded as would deny and the call continues; in enforce mode a deny blocks the call, and so does an unreachable governance server. After that come the Liquid policy for ontology upstreams and the upstream itself.</desc>
+  <style>
+    .t { font-size: 22px; font-weight: 600; fill: #1d2733; }
+    .st { font-size: 13px; fill: #5b6777; }
+    .h { font-size: 15px; font-weight: 600; fill: #1d2733; }
+    .d { font-size: 12px; fill: #37414f; }
+    .c { font-size: 11px; fill: #5b6777; font-family: 'Roboto Mono', Consolas, monospace; }
+    .lbl { font-size: 11px; fill: #37414f; text-anchor: middle; }
+    .ln { fill: none; stroke: #5b6777; stroke-width: 1.5; }
+    .ln-r { fill: none; stroke: #c62828; stroke-width: 1.5; }
+    .card { fill: #ffffff; stroke: #c9d1dc; stroke-width: 1.5; }
+    .card-ag { fill: #f3faf9; stroke: #00796b; stroke-width: 1.5; }
+    .card-go { fill: #f8f5fc; stroke: #6a3fa0; stroke-width: 2; }
+    .card-gv { fill: #ffffff; stroke: #6a3fa0; stroke-width: 1.5; stroke-dasharray: 6 4; }
+    .card-da { fill: #f3f7fd; stroke: #1f5fad; stroke-width: 1.5; }
+    .ok { fill: #e8f5e9; stroke: #2e7d32; stroke-width: 1.5; }
+    .warn { fill: #fff8e1; stroke: #b26a00; stroke-width: 1.5; }
+    .bad { fill: #fdecea; stroke: #c62828; stroke-width: 1.5; }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b6777"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c62828"/></marker>
+  </defs>
+  <rect width="1200" height="560" fill="#ffffff"/>
+  <text x="40" y="44" class="t">The path of one MCP tool call</text>
+  <text x="40" y="68" class="st">The gateway enforces, the governance server decides and records. The decision depends on who is behind the task.</text>
+
+  <!-- agent -->
+  <rect x="40" y="110" width="170" height="96" rx="10" class="card-ag"/>
+  <text x="56" y="138" class="h">Agent</text>
+  <text x="56" y="160" class="d">calls crm__create_order</text>
+  <text x="56" y="178" class="d">in a task step</text>
+  <text x="56" y="196" class="c">step context: person?</text>
+
+  <!-- gateway own checks -->
+  <rect x="250" y="96" width="250" height="124" rx="10" class="card-ag"/>
+  <text x="266" y="122" class="h">Tool gateway: own checks</text>
+  <text x="266" y="146" class="d">1  configuration fresh (else deny)</text>
+  <text x="266" y="164" class="d">2  kill switch below tools_off</text>
+  <text x="266" y="182" class="d">3  allow-list (follows the matrix)</text>
+  <text x="266" y="200" class="d">4  argument size, calls per minute</text>
+  <path d="M210,158 L250,158" class="ln" marker-end="url(#a)"/>
+
+  <!-- policy gate -->
+  <rect x="560" y="96" width="290" height="124" rx="10" class="card-go"/>
+  <text x="576" y="122" class="h">Policy gate</text>
+  <text x="834" y="122" class="c" text-anchor="end">governance-server</text>
+  <text x="576" y="146" class="d">Identity: the signed-in person, or the</text>
+  <text x="576" y="164" class="d">service identity when nobody is behind it</text>
+  <text x="576" y="182" class="d">OPA evaluates tools.rego on the matrix</text>
+  <text x="576" y="200" class="c">POST /v1/decide/tool → allow | deny</text>
+  <path d="M500,158 L560,158" class="ln" marker-end="url(#a)"/>
+  <text x="530" y="150" class="lbl">asks</text>
+
+  <!-- ledger -->
+  <rect x="910" y="96" width="250" height="124" rx="10" class="card-gv"/>
+  <text x="926" y="122" class="h">Audit ledger</text>
+  <text x="926" y="146" class="d">One entry per decision: agent, tool,</text>
+  <text x="926" y="164" class="d">identity, person, rule, reason, mode.</text>
+  <text x="926" y="182" class="d">SHA-256 chain + HMAC per line</text>
+  <text x="926" y="200" class="c">volume governance-data</text>
+  <path d="M850,158 L910,158" class="ln" marker-end="url(#a)"/>
+  <text x="880" y="150" class="lbl">records</text>
+
+  <!-- outcomes -->
+  <path d="M705,220 L705,262" class="ln" marker-end="url(#a)"/>
+  <rect x="40" y="264" width="1120" height="1" fill="#e3e7ed"/>
+  <text x="40" y="292" class="h">What the gateway does with the verdict</text>
+
+  <rect x="40" y="308" width="350" height="104" rx="10" class="ok"/>
+  <text x="56" y="334" class="h">allow</text>
+  <text x="56" y="358" class="d">The call continues in every mode.</text>
+  <text x="56" y="376" class="d">Ledger: allowed, with the deciding rule</text>
+  <text x="56" y="394" class="d">and, under a user, the person's roles.</text>
+
+  <rect x="425" y="308" width="350" height="104" rx="10" class="warn"/>
+  <text x="441" y="334" class="h">deny in observe mode</text>
+  <text x="441" y="358" class="d">Nothing is blocked: the call continues.</text>
+  <text x="441" y="376" class="d">Ledger: would deny. Use it to check the</text>
+  <text x="441" y="394" class="d">matrix against real traffic first.</text>
+
+  <rect x="810" y="308" width="350" height="104" rx="10" class="bad"/>
+  <text x="826" y="334" class="h">deny in enforce mode</text>
+  <text x="826" y="358" class="d">Blocked: "Denied by data governance …"</text>
+  <text x="826" y="376" class="d">An unreachable server blocks too (fail</text>
+  <text x="826" y="394" class="d">closed). Tool lists show only allowed tools.</text>
+
+  <!-- after the gate -->
+  <rect x="40" y="440" width="1120" height="1" fill="#e3e7ed"/>
+  <text x="40" y="468" class="h">After the gate (unchanged)</text>
+  <rect x="40" y="484" width="350" height="52" rx="10" class="card-da"/>
+  <text x="56" y="508" class="d">Liquid policy for ontology upstreams</text>
+  <text x="56" y="526" class="c">roles, overlays, four eyes (WASM)</text>
+  <path d="M390,510 L425,510" class="ln" marker-end="url(#a)"/>
+  <rect x="425" y="484" width="350" height="52" rx="10" class="card"/>
+  <text x="441" y="508" class="d">Read-only planning, A2A brokering, Entra OBO</text>
+  <text x="441" y="526" class="c">platform rules (ADR-0021, 0023, 0032)</text>
+  <path d="M775,510 L810,510" class="ln" marker-end="url(#a)"/>
+  <rect x="810" y="484" width="350" height="52" rx="10" class="card"/>
+  <text x="826" y="508" class="d">The upstream MCP server runs the tool</text>
+  <text x="826" y="526" class="c">gateway audit: outcome + governance verdict</text>
+</svg>

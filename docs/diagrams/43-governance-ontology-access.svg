@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" font-family="Roboto, 'Segoe UI', Arial, sans-serif">
+  <title>Data governance: how ontology access decides</title>
+  <desc>An MCP tool such as crm__list_customers is an action of the ontology: its target class Customer, its domain crm, its data class confidential, and whether it reads or changes. For the agent the class entry decides; without one the stricter of the domain and the data-class entry applies; without either the action is allowed. The value is allowed, only under a user, or denied. Ontology access only takes access away: the tool matrix must allow the tool as well.</desc>
+  <style>
+    .t { font-size: 22px; font-weight: 600; fill: #1d2733; }
+    .st { font-size: 13px; fill: #5b6777; }
+    .h { font-size: 15px; font-weight: 600; fill: #1d2733; }
+    .d { font-size: 12px; fill: #37414f; }
+    .c { font-size: 12px; fill: #37414f; font-family: 'Roboto Mono', Consolas, monospace; }
+    .lbl { font-size: 11px; fill: #37414f; text-anchor: middle; }
+    .ln { fill: none; stroke: #5b6777; stroke-width: 1.5; }
+    .card { fill: #ffffff; stroke: #c9d1dc; stroke-width: 1.5; }
+    .da { fill: #f3f7fd; stroke: #1f5fad; stroke-width: 1.5; }
+    .go { fill: #f8f5fc; stroke: #6a3fa0; stroke-width: 1.5; }
+    .ok { fill: #e8f5e9; stroke: #2e7d32; stroke-width: 1.5; }
+    .usr { fill: #e3f2fd; stroke: #1565c0; stroke-width: 1.5; }
+    .bad { fill: #fdecea; stroke: #c62828; stroke-width: 1.5; }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b6777"/></marker>
+  </defs>
+  <rect width="1200" height="520" fill="#ffffff"/>
+  <text x="40" y="44" class="t">How ontology access decides</text>
+  <text x="40" y="68" class="st">Each MCP tool of the enterprise core is an action of the ontology. The gate knows its class, domain and data class from the ontology in force.</text>
+
+  <rect x="40" y="100" width="250" height="150" rx="10" class="card"/>
+  <text x="56" y="126" class="h">The call</text>
+  <text x="56" y="150" class="c">crm__list_customers</text>
+  <text x="56" y="174" class="d">upstream onto (every action) or</text>
+  <text x="56" y="192" class="d">the action's domain (crm, erp)</text>
+  <text x="56" y="216" class="d">identity: service or a person</text>
+  <text x="56" y="234" class="d">(as in the tool matrix)</text>
+
+  <rect x="330" y="100" width="260" height="150" rx="10" class="da"/>
+  <text x="346" y="126" class="h">The action in the ontology</text>
+  <text x="346" y="150" class="d">target class   <tspan class="c">Customer</tspan></text>
+  <text x="346" y="172" class="d">domain         <tspan class="c">crm</tspan></text>
+  <text x="346" y="194" class="d">data class     <tspan class="c">confidential</tspan></text>
+  <text x="346" y="216" class="d">kind           <tspan class="c">read</tspan> (read_only)</text>
+  <text x="346" y="238" class="d">from the enterprise core's policy data</text>
+  <path d="M290,175 L330,175" class="ln" marker-end="url(#a)"/>
+
+  <rect x="630" y="100" width="300" height="150" rx="10" class="go"/>
+  <text x="646" y="126" class="h">Rules of the agent</text>
+  <text x="646" y="150" class="d">1  class entry Customer → decides</text>
+  <text x="646" y="174" class="d">2  else the stricter of</text>
+  <text x="646" y="192" class="d">    domain crm and data class</text>
+  <text x="646" y="210" class="d">    confidential</text>
+  <text x="646" y="234" class="d">3  else allowed</text>
+  <path d="M590,175 L630,175" class="ln" marker-end="url(#a)"/>
+
+  <rect x="970" y="100" width="190" height="44" rx="10" class="ok"/>
+  <text x="986" y="127" class="d"><tspan font-weight="600">allow</tspan>  for everyone</text>
+  <rect x="970" y="153" width="190" height="44" rx="10" class="usr"/>
+  <text x="986" y="172" class="d"><tspan font-weight="600">user</tspan>  only when a signed-</text>
+  <text x="986" y="188" class="d">in person is behind the task</text>
+  <rect x="970" y="206" width="190" height="44" rx="10" class="bad"/>
+  <text x="986" y="233" class="d"><tspan font-weight="600">deny</tspan>  for everyone</text>
+  <path d="M930,175 L970,175" class="ln" marker-end="url(#a)"/>
+
+  <rect x="40" y="290" width="1120" height="1" fill="#e3e7ed"/>
+  <text x="40" y="320" class="h">Example: governance/access.yaml</text>
+  <rect x="40" y="334" width="560" height="150" rx="10" class="card"/>
+  <text x="56" y="360" class="c">agents:</text>
+  <text x="72" y="380" class="c">sofa-horst:</text>
+  <text x="88" y="400" class="c">classes: { Customer: { read: user, write: deny } }</text>
+  <text x="72" y="420" class="c">sofa-tom:</text>
+  <text x="88" y="440" class="c">data_classes: { confidential: { read: allow, write: deny } }</text>
+  <text x="88" y="460" class="c">domains: { crm: { read: deny, write: deny } }</text>
+
+  <rect x="640" y="334" width="520" height="150" rx="10" class="card"/>
+  <text x="656" y="360" class="h">Decisions</text>
+  <text x="656" y="384" class="d">sofa-horst, list_customers, schedule → denied (class: user)</text>
+  <text x="656" y="404" class="d">sofa-horst, list_customers, for a person with a role → allowed</text>
+  <text x="656" y="424" class="d">sofa-tom, list_workers (erp, confidential, read) → allowed</text>
+  <text x="656" y="444" class="d">sofa-tom, create_purchase_order (confidential) → denied</text>
+  <text x="656" y="464" class="d">sofa-tom, list_campaigns (crm) → denied (domain)</text>
+
+  <text x="40" y="508" class="d">Ontology access only takes access away: the tool matrix must allow the tool too. Less access applies at once; more access is a reviewed pull request.</text>
+</svg>

@@ -23,7 +23,7 @@ export const serviceSpec = z.object({
   description: z.string().max(300).optional(),
   /** Image reference. Third-party images are pinned (tag@sha256 digest where available). */
   image: z.string().min(1),
-  /** true = built locally by `node scripts/stack.mjs build --liquid`, never pulled. */
+  /** true = built locally by `node scripts/stack.mjs build --<extension id>`, never pulled. */
   local: z.boolean().default(false),
   command: z.array(z.string()).optional(),
   /** Environment; values may use {{secret:NAME}}, {{svc:NAME.url}}, {{svc:NAME.host}}, {{svc:NAME.port}}, {{svc:NAME.public}} (browser URL of a service with a hostPort). */
@@ -63,6 +63,8 @@ export const extensionManifest = z
     version: z.string().regex(/^\d+\.\d+\.\d+$/),
     /** Link to the user documentation (relative to the repository). */
     docs: z.string().optional(),
+    /** Extensions that must be installed first (and cannot be uninstalled while this one is installed). */
+    requires: z.array(z.string().regex(NAME)).default([]),
     services: z.array(serviceSpec).default([]),
     secrets: z.array(z.object({ name: z.string().regex(SECRET), bytes: z.number().int().min(16).max(64).default(24) })).default([]),
     /** Secrets also stored in Key Vault as ext-<id>-<name> (raw value) for platform services, e.g. the gateway. */
@@ -84,6 +86,7 @@ export const extensionManifest = z
     uiRoutes: z.array(z.object({ label: z.string().max(40), path: z.string().startsWith('/') })).default([]),
   })
   .superRefine((m, ctx) => {
+    if (m.requires.includes(m.id)) ctx.addIssue({ code: 'custom', message: 'an extension cannot require itself', path: ['requires'] });
     const names = new Set<string>();
     for (const s of m.services) {
       if (names.has(s.name)) ctx.addIssue({ code: 'custom', message: `duplicate service "${s.name}"`, path: ['services'] });

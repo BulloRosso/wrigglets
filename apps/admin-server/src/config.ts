@@ -112,6 +112,8 @@ const schema = z.object({
    */
   /** Rego policies and roles of Liquid Enterprise (copied into the control-plane image). */
   LIQUID_POLICY_DIR: z.string().default('/app/policies/liquid'),
+  /** Seed policies of the data governance extension (ADR-0055), copied into the config repository on install. */
+  GOVERNANCE_POLICY_DIR: z.string().default('/app/policies/governance'),
   /** Ontology sources copied into the image; seed of the config repository (ADR-0046). */
   LIQUID_ONTOLOGY_DIR: z.string().default('/app/ontology'),
   /** Default playbooks copied into the image; seed of the config repository (ADR-0047). */

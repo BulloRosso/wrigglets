@@ -13,6 +13,7 @@ import { hideCallerParams, withCaller } from './caller.js';
 import { Audit } from './audit.js';
 import { loadConfig } from './config.js';
 import { OboClient } from './oboClient.js';
+import { GovernanceClient, governanceOutcome, identityOf } from './governance.js';
 import { authenticateAgent, decideDelegation, decideToolCall, decideUpstreamAuth, visiblePeers, killLevel } from './policy.js';
 import { ConfigSync } from './sync.js';
 import { UpstreamPool, upstreamFor } from './upstreams.js';
@@ -34,6 +35,8 @@ pollPolicy({
 const audit = new Audit(env.DATA_DIR);
 const broker = new A2aBroker(env.GATEWAY_TOKEN, env.DATA_DIR);
 const obo = new OboClient(env.GATEWAY_TOKEN);
+// data governance (ADR-0055): asked before every upstream tool call while the governance extension is installed
+const governance = new GovernanceClient(secrets);
 
 /** What the agent is currently working on (registered by runAgentStep; steps are serialized per agent). */
 /** `interactive`: a signed-in user is behind the task (not a schedule or A2A delegation) — only then Entra OBO applies. */
@@ -89,7 +92,14 @@ function mcpServer(agent: GatewayAgentConfig): Server {
       const r = await obo.token(agent, { mode: 'agent-only', scope: u.oboScope });
       return r.ok ? r.accessToken : undefined;
     };
-    const upstreamTools = (await upstreams.listTools(config.upstreams, discover)).filter((t) => toolAllowed(agent.allowedTools, t.name)).map(hideCallerParams);
+    let upstreamTools = (await upstreams.listTools(config.upstreams, discover)).filter((t) => toolAllowed(agent.allowedTools, t.name)).map(hideCallerParams);
+    // data governance in enforce mode: only the tools the current identity may use (none if the server cannot answer)
+    if (config.governance?.mode === 'enforce' && upstreamTools.length) {
+      const visible = await governance.visible(config.governance, agent.agentId, identityOf(stepContext.get(agent.agentId)), upstreamTools.map((t) => t.name));
+      const allowed = new Set(visible ?? []);
+      if (!visible) log.warn({ agentId: agent.agentId }, 'governance server did not answer: no upstream tools listed (fail closed)');
+      upstreamTools = upstreamTools.filter((t) => allowed.has(t.name));
+    }
     // A2A tools are always listed (the harness reads the tool list once); calls are checked live.
     return { tools: [...upstreamTools, ...A2A_TOOLS] };
   });
@@ -101,8 +111,9 @@ function mcpServer(agent: GatewayAgentConfig): Server {
     const started = Date.now();
     const config = sync.config;
     let policyAudit: { policy?: 'opa'; policyReason?: string; obligations?: string[] } = {};
+    let governanceAudit: { governance?: 'allow' | 'deny' | 'would_deny' | 'error'; governanceIdentity?: 'service' | 'user'; governanceRule?: string } = {};
     const record = (outcome: 'ok' | 'error' | 'denied', extra: { reason?: string; resultBytes?: number; peer?: string; remoteTaskId?: string; authMode?: 'static' | 'obo' | 'agent-only'; userOid?: string } = {}) =>
-      audit.write({ at: new Date().toISOString(), agentId: agent.agentId, tool, outcome, durationMs: Date.now() - started, argBytes, ...policyAudit, ...extra });
+      audit.write({ at: new Date().toISOString(), agentId: agent.agentId, tool, outcome, durationMs: Date.now() - started, argBytes, ...policyAudit, ...governanceAudit, ...extra });
 
     const decision = decideToolCall(config, sync.stale, agent, tool);
     if (!decision.allowed) {
@@ -117,6 +128,20 @@ function mcpServer(agent: GatewayAgentConfig): Server {
     if (audit.callsLastMinute(agent.agentId) >= limits.callsPerMinute) {
       await record('denied', { reason: 'rate limit' });
       return text(`Rate limit of ${limits.callsPerMinute} tool calls per minute reached.`, true);
+    }
+
+    // Data governance (ADR-0055): the tool matrix decides per identity (service or the signed-in person); A2A tools are
+    // governed by the discovery sets above
+    if (config!.governance && tool !== A2A_TOOL.list && tool !== A2A_TOOL.send && tool !== A2A_TOOL.get) {
+      const ctx = stepContext.get(agent.agentId);
+      const identity = identityOf(ctx);
+      const verdict = await governance.decide(config!.governance, agent.agentId, tool, identity, { id: ctx?.taskId, step: ctx?.phase });
+      const outcome = governanceOutcome(config!.governance.mode, verdict);
+      governanceAudit = { governance: outcome.audit, governanceIdentity: identity.type, governanceRule: verdict.rule || undefined };
+      if (outcome.block) {
+        await record('denied', { reason: `governance: ${verdict.reason}` });
+        return text(`Denied by data governance: ${verdict.reason}`, true);
+      }
     }
 
     // Policy as code (Liquid Enterprise, ADR-0044): a second, independent decision for upstreams with policy "opa"

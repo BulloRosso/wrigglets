@@ -102,6 +102,8 @@ export class GatewayConfigService {
 
   /** Policy package for upstreams with policy `opa` (set while Liquid Enterprise is installed, ADR-0049). */
   policyProvider?: () => GatewayConfig['policyPackage'];
+  /** Data governance (set while the governance extension is installed and its mode is not off, ADR-0055). */
+  governanceProvider?: () => GatewayConfig['governance'];
 
   build(): GatewayConfig {
     return {
@@ -120,6 +122,7 @@ export class GatewayConfigService {
       upstreams: this.data.upstreams,
       limits: this.data.limits,
       policyPackage: this.policyProvider?.(),
+      governance: this.governanceProvider?.(),
     };
   }
 

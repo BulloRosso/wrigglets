@@ -1,5 +1,5 @@
 {
-  "startedAt": "2026-11-17T10:35:49.846Z",
+  "startedAt": "2026-11-28T17:29:51.904Z",
   "checks": [
     {
       "name": "all services running, no OPA container (policy embedded)",
@@ -30,7 +30,7 @@
     {
       "name": "erp/crm point at the ontology server with policy: opa",
       "ok": true,
-      "detail": "11:35:57 erp: http://mcp-sofa:7660/erp/mcp → http://ontology-server:7710/erp/mcp (policy: opa) | 11:35:57 crm: http://mcp-sofa:7660/crm/mcp → http://ontology-server:7710/crm/mcp (policy: opa)"
+      "detail": "18:29:59 erp: http://mcp-sofa:7660/erp/mcp → http://ontology-server:7710/erp/mcp (policy: opa) | 18:29:59 crm: http://mcp-sofa:7660/crm/mcp → http://ontology-server:7710/crm/mcp (policy: opa)"
     },
     {
       "name": "a read through gateway + embedded policy works",
@@ -78,9 +78,9 @@
     {
       "name": "policy decisions are in the event log (gateway and core)",
       "ok": true,
-      "detail": "10 decisions, e.g. policy: cancel_purchase_order is destructive: it needs an approved plan"
+      "detail": "8 decisions, e.g. policy: overlay ov-1: e2e: upstream erp under review"
     }
   ],
   "ok": true,
-  "finishedAt": "2026-11-17T10:36:30.712Z"
+  "finishedAt": "2026-11-28T17:30:29.171Z"
 }

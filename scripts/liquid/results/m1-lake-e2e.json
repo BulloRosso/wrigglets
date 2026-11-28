@@ -1,5 +1,5 @@
 {
-  "startedAt": "2026-11-17T10:35:06.530Z",
+  "startedAt": "2026-11-28T17:29:18.690Z",
   "checks": [
     {
       "name": "installed and available",
@@ -67,7 +67,7 @@
       "ok": true,
       "detail": {
         "first": {
-          "flushed": 1004,
+          "flushed": 1005,
           "hwm": 1005,
           "waiting": 0
         },
@@ -107,13 +107,13 @@
         "erp_purchase_orders": 1,
         "erp_suppliers": 1,
         "erp_workers": 1,
-        "events": 3
+        "events": 2
       }
     },
     {
       "name": "lake data files are Parquet on the volume",
       "ok": true,
-      "detail": "17 parquet files under /lake"
+      "detail": "16 parquet files under /lake"
     },
     {
       "name": "DuckLake catalog lives in Postgres schema lake_catalog",
@@ -123,13 +123,13 @@
   ],
   "lake": {
     "hwm": 1005,
-    "snapshots": 8,
-    "lastSnapshotAt": "2026-11-17 10:35:11.838893+00",
+    "snapshots": 7,
+    "lastSnapshotAt": "2026-11-28 17:29:24.223125+00",
     "extracts": [
       {
         "id": "sofa-T0",
         "source": "sofa-company mock (scripts/sofa-company/mock-mcp.mjs), initial state",
-        "at": "2026-11-17 10:34:56.245+00",
+        "at": "2026-11-28 17:29:11.497+00",
         "tables": {
           "erp_factories": 2,
           "erp_machines": 6,
@@ -150,7 +150,7 @@
       }
     ],
     "lastFlush": {
-      "at": "2026-11-17T10:35:12.043Z",
+      "at": "2026-11-28T17:29:24.436Z",
       "result": {
         "flushed": 0,
         "hwm": 1005,
@@ -174,7 +174,7 @@
       "erp_purchase_orders": 1,
       "erp_suppliers": 1,
       "erp_workers": 1,
-      "events": 3
+      "events": 2
     },
     "eventLog": {
       "count": 1005,
@@ -200,5 +200,5 @@
     }
   },
   "ok": true,
-  "finishedAt": "2026-11-17T10:35:18.493Z"
+  "finishedAt": "2026-11-28T17:29:25.532Z"
 }

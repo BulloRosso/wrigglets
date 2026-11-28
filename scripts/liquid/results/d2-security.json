@@ -1,5 +1,5 @@
 {
-  "startedAt": "2026-11-17T10:40:53.024Z",
+  "startedAt": "2026-11-28T17:34:09.975Z",
   "checks": [
     {
       "name": "baseline: erp enabled, no overlay, no hold; two purchase orders in their release window",
@@ -10,30 +10,30 @@
           "PO-4431"
         ]
       },
-      "atMs": 7180
+      "atMs": 11899
     },
     {
       "name": "an agent reads supplier data through the ERP connector",
       "ok": true,
       "detail": "[\n {\n  \"id\": \"S-NORDHOLZ\",\n  \"name\": \"Nordholz Sägewerk GmbH",
-      "atMs": 7368
+      "atMs": 12120
     },
     {
       "name": "the alert starts the playbook \"Vulnerable third-party upstream\"",
       "ok": true,
       "detail": [
         {
-          "runId": "pr-mwkkappb-5097",
+          "runId": "pr-mx0owo4v-eace",
           "playbook": "third-party-upstream-vulnerability",
-          "workflowId": "PlaybookRun-pr-mwkkappb-5097"
+          "workflowId": "PlaybookRun-pr-mx0owo4v-eace"
         }
       ],
-      "atMs": 7575
+      "atMs": 12305
     },
     {
       "name": "upstream erp disabled automatically",
       "ok": true,
-      "atMs": 16223
+      "atMs": 21553
     },
     {
       "name": "policy overlay: four eyes on every write action the upstream reaches (blast radius from the ontology)",
@@ -42,7 +42,7 @@
         "writeActions": 10,
         "classes": 14
       },
-      "atMs": 16223
+      "atMs": 21553
     },
     {
       "name": "the release workflows of the affected purchase orders are held",
@@ -54,96 +54,96 @@
         ],
         "heldWorkflows": 2
       },
-      "atMs": 16223
+      "atMs": 21553
     },
     {
       "name": "agents can no longer reach the ERP connector",
       "ok": true,
       "detail": "Tool call failed: Error: Unknown tool erp__list_suppliers",
-      "atMs": 16409
+      "atMs": 21770
     },
     {
       "name": "the security owner is notified (mail outbox)",
       "ok": true,
       "detail": "Upstream erp contained",
-      "atMs": 16525
+      "atMs": 21935
     },
     {
       "name": "shadow replay of the last 7 days with the candidate policy is part of the run",
       "ok": true,
-      "detail": "replayed 1188 events: 10 action(s) would need approval or be blocked, 6 diverged",
-      "atMs": 16525
+      "detail": "replayed 1186 events: 10 action(s) would need approval or be blocked, 6 diverged",
+      "atMs": 21935
     },
     {
       "name": "restore (loosening) waits for a person in the approvals inbox",
       "ok": true,
-      "atMs": 16543
+      "atMs": 21946
     },
     {
       "name": "the fix keeps erp disabled (the agent may not loosen; restore is the person’s decision)",
       "ok": true,
-      "atMs": 20831
+      "atMs": 26225
     },
     {
       "name": "the agent’s fix is a validated proposal with shadow-replay evidence",
       "ok": true,
       "detail": {
-        "id": "cp-mwkkb08w-53cc",
+        "id": "cp-mx0owz62-248d",
         "replay": {
-          "events": 1200,
+          "events": 1198,
           "diverged": 0
         }
       },
-      "atMs": 21951
+      "atMs": 27334
     },
     {
       "name": "the fix is merged on the Git host (pull request, required check, reviewer)",
       "ok": true,
       "detail": "http://127.0.0.1:3300/liquid/config/pulls/10",
-      "atMs": 24715
+      "atMs": 30062
     },
     {
       "name": "after the approval everything is back to baseline: erp enabled, overlay gone, workflows released",
       "ok": true,
       "detail": "2 workflow(s) released; overlay ov-1 removed; upstream erp enabled",
-      "atMs": 35483
+      "atMs": 41781
     },
     {
       "name": "the fix stays: the upstream carries the patched build",
       "ok": true,
       "detail": "ERP connector of the sofa company, pinned to the patched build 2.4.1 (CVE-2026-4711)",
-      "atMs": 35484
+      "atMs": 41781
     },
     {
       "name": "agents reach the ERP connector again",
       "ok": true,
-      "atMs": 35664
+      "atMs": 41979
     },
     {
       "name": "the incident and every step are in the event log (one source of truth)",
       "ok": true,
       "detail": "20 events",
-      "atMs": 35783
+      "atMs": 42109
     },
     {
       "name": "a playbook that would loosen automatically (even after a clean replay) is invalid: tighten-only stays",
       "ok": true,
       "detail": "{\"check\":\"layout and schemas\",\"errors\":[{\"path\":\"playbooks/auto-remediation.yaml\",\"message\":\"steps.1.autonomy: restore loosens and must have autonomy \\\"human\\\" (tighten automatically, loosen only with",
-      "atMs": 36678
+      "atMs": 42986
     }
   ],
   "metrics": {
     "containment_seconds": 5,
-    "restore_seconds_after_approval": 5,
+    "restore_seconds_after_approval": 6,
     "events_written": 33,
     "evidence": {
-      "run": "pr-mwkkappb-5097",
+      "run": "pr-mx0owo4v-eace",
       "fixPullRequest": "http://127.0.0.1:3300/liquid/config/pulls/10",
-      "temporal": "namespace business, workflow PlaybookRun-pr-mwkkappb-5097",
+      "temporal": "namespace business, workflow PlaybookRun-pr-mx0owo4v-eace",
       "adminUrl": "http://127.0.0.1:8080/liquid/playbooks"
     }
   },
   "ok": true,
-  "finishedAt": "2026-11-17T10:41:29.965Z",
-  "durationMs": 36940
+  "finishedAt": "2026-11-28T17:34:53.236Z",
+  "durationMs": 43261
 }

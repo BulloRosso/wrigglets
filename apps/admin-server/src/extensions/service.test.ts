@@ -157,6 +157,26 @@ describe('install', () => {
     expect(audit.map((a) => a.action)).toEqual(['extension.install', 'extension.install.done']);
   });
 
+  it('installs an extension that requires another only after it, and keeps the required one from being uninstalled', async () => {
+    const svc = make();
+    svc.register({ id: 'addon', name: 'Add-on', description: 'needs demo', version: '0.1.0', requires: ['demo'] });
+    await svc.load();
+    expect((await svc.status('addon')).blockedReason).toBe('Install Demo first.');
+    await expect(svc.install('addon', { seedDemo: false }, 'a')).rejects.toThrow(/requires demo/);
+    await svc.install('demo', { seedDemo: false }, 'a');
+    await svc.idle('demo');
+    await svc.install('addon', { seedDemo: false }, 'a');
+    await svc.idle('addon');
+    expect((await svc.status('addon')).phase).toBe('installed');
+    expect((await svc.status('demo')).requiredBy).toEqual(['addon']);
+    await expect(svc.uninstall('demo', { purgeData: false }, 'a')).rejects.toThrow(/addon requires Demo/);
+    await svc.uninstall('addon', { purgeData: false }, 'a');
+    await svc.idle('addon');
+    await svc.uninstall('demo', { purgeData: false }, 'a');
+    await svc.idle('demo');
+    expect((await svc.status('demo')).phase).toBe('not_installed');
+  });
+
   it('skips demo-only bootstrap steps without seedDemo', async () => {
     const svc = make();
     await svc.load();

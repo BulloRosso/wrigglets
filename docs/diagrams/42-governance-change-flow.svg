@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="470" viewBox="0 0 1200 470" font-family="Roboto, 'Segoe UI', Arial, sans-serif">
+  <title>Data governance: how a change of the tool matrix or the mode is applied</title>
+  <desc>An admin edits the tool matrix in the console and reviews the draft. The control plane compares the effective access before and after for every agent, every known tool plus samples of every pattern, and every identity. A change that only removes access is one commit on main and is loaded into the governance server at once. A change that grants any access becomes a pull request on the Git host with the required check liquid/validate (schemas, opa check, opa test) and an owner's review; after the merge the reconciler applies it and the governance server loads it. The mode follows the same rule: raising it is direct, lowering it is a pull request. Every step is recorded in the audit ledger.</desc>
+  <style>
+    .t { font-size: 22px; font-weight: 600; fill: #1d2733; }
+    .st { font-size: 13px; fill: #5b6777; }
+    .h { font-size: 15px; font-weight: 600; fill: #1d2733; }
+    .d { font-size: 12px; fill: #37414f; }
+    .c { font-size: 11px; fill: #5b6777; font-family: 'Roboto Mono', Consolas, monospace; }
+    .lbl { font-size: 11px; fill: #37414f; text-anchor: middle; }
+    .ln { fill: none; stroke: #5b6777; stroke-width: 1.5; }
+    .card { fill: #ffffff; stroke: #c9d1dc; stroke-width: 1.5; }
+    .ag { fill: #f3faf9; stroke: #00796b; stroke-width: 1.5; }
+    .go { fill: #f8f5fc; stroke: #6a3fa0; stroke-width: 1.5; }
+    .da { fill: #f3f7fd; stroke: #1f5fad; stroke-width: 1.5; }
+    .ok { fill: #e8f5e9; stroke: #2e7d32; stroke-width: 1.5; }
+    .warn { fill: #fff8e1; stroke: #b26a00; stroke-width: 1.5; }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5b6777"/></marker>
+  </defs>
+  <rect width="1200" height="470" fill="#ffffff"/>
+  <text x="40" y="44" class="t">Removing access applies at once, granting access is reviewed</text>
+  <text x="40" y="68" class="st">The tighten-only rule of the platform (ADR-0038, ADR-0047), applied to the tool matrix and the governance mode.</text>
+
+  <rect x="40" y="170" width="200" height="96" rx="10" class="ag"/>
+  <text x="56" y="196" class="h">Admin console</text>
+  <text x="56" y="218" class="d">Tool matrix draft,</text>
+  <text x="56" y="236" class="d">"Review and save"</text>
+  <text x="56" y="254" class="c">PUT /api/governance/matrix</text>
+
+  <rect x="290" y="150" width="250" height="136" rx="10" class="go"/>
+  <text x="306" y="176" class="h">Classify the change</text>
+  <text x="306" y="200" class="d">Effective access before and after,</text>
+  <text x="306" y="218" class="d">per agent, for every known tool and</text>
+  <text x="306" y="236" class="d">samples of every pattern, for every</text>
+  <text x="306" y="254" class="d">identity (service, roles, named people)</text>
+  <text x="306" y="274" class="c">+ replay of recent calls</text>
+  <path d="M240,218 L290,218" class="ln" marker-end="url(#a)"/>
+
+  <!-- tighten path -->
+  <path d="M540,190 L580,190 L580,130 L610,130" class="ln" marker-end="url(#a)"/>
+  <text x="572" y="118" class="lbl">removes</text>
+  <rect x="610" y="96" width="250" height="76" rx="10" class="ok"/>
+  <text x="626" y="122" class="h">One commit on main</text>
+  <text x="626" y="144" class="d">author = the signed-in admin,</text>
+  <text x="626" y="162" class="d">pushed to the Git host</text>
+  <path d="M860,134 L910,134" class="ln" marker-end="url(#a)"/>
+
+  <!-- loosen path -->
+  <path d="M540,250 L580,250 L580,320 L610,320" class="ln" marker-end="url(#a)"/>
+  <text x="572" y="342" class="lbl">grants</text>
+  <rect x="610" y="270" width="250" height="132" rx="10" class="warn"/>
+  <text x="626" y="296" class="h">Pull request</text>
+  <text x="626" y="318" class="d">check liquid/validate: schemas,</text>
+  <text x="626" y="336" class="d">agents exist, opa check, opa test</text>
+  <text x="626" y="358" class="d">an owner approves and merges</text>
+  <text x="626" y="376" class="d">on the Git host (not the console)</text>
+  <text x="626" y="394" class="c">Forgejo, CODEOWNERS</text>
+  <path d="M860,336 L885,336 L885,180 L910,180" class="ln" marker-end="url(#a)"/>
+  <text x="895" y="270" class="lbl" transform="rotate(-90 895 270)">merge → reconciler</text>
+
+  <rect x="910" y="96" width="250" height="124" rx="10" class="go"/>
+  <text x="926" y="122" class="h">Applied revision</text>
+  <text x="926" y="146" class="d">Rules bundle (matrix, people and</text>
+  <text x="926" y="164" class="d">roles, policy) loaded into the</text>
+  <text x="926" y="182" class="d">governance server; gateway told</text>
+  <text x="926" y="200" class="d">the mode; allow-lists follow</text>
+
+  <rect x="910" y="250" width="250" height="88" rx="10" class="card" style="stroke:#6a3fa0;stroke-dasharray:6 4"/>
+  <text x="926" y="276" class="h">Audit ledger</text>
+  <text x="926" y="298" class="d">rules_change_committed / _proposed,</text>
+  <text x="926" y="316" class="d">mode_change_requested, policy_updated</text>
+  <path d="M1035,220 L1035,250" class="ln" marker-end="url(#a)"/>
+
+  <text x="40" y="430" class="d">The mode: off → observe → enforce. Raising it is a direct commit; lowering it is a pull request. The policy files (governance/policy/*.rego)</text>
+  <text x="40" y="448" class="d">change only through pull requests. Measured on the local stack: a removal is in force about 0.5 s after saving; a grant about 10 s after the merge.</text>
+</svg>

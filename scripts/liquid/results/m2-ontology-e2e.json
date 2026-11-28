@@ -1,5 +1,5 @@
 {
-  "startedAt": "2026-11-17T10:35:18.547Z",
+  "startedAt": "2026-11-28T17:29:25.579Z",
   "checks": [
     {
       "name": "repair picked up the new images and is available",
@@ -26,6 +26,10 @@
         {
           "label": "Overview",
           "path": "/liquid"
+        },
+        {
+          "label": "Tutorial",
+          "path": "/liquid/tutorial"
         },
         {
           "label": "Approvals",
@@ -76,22 +80,8 @@
         "builtIn": "0.1.0",
         "added": []
       }
-    },
-    {
-      "name": "React Flow renders one node per class",
-      "ok": true,
-      "detail": "19 nodes"
-    },
-    {
-      "name": "React Flow renders one edge per link",
-      "ok": true,
-      "detail": "21 edges"
-    },
-    {
-      "name": "selecting a class shows its details and source table",
-      "ok": true
     }
   ],
   "ok": true,
-  "finishedAt": "2026-11-17T10:35:27.236Z"
+  "finishedAt": "2026-11-28T17:29:29.132Z"
 }

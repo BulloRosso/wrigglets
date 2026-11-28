@@ -221,9 +221,11 @@ export class ExtensionService {
       };
     });
     const missingImages = services.filter((s) => s.local && s.imagePresent === false).map((s) => s.image);
+    const missingRequired = this.missingRequired(id);
     let blockedReason: string | undefined;
     if (!this.runtime) blockedReason = 'Extensions need the Docker runtime (RUNTIME=docker).';
     else if (missingImages.length) blockedReason = `Build the images first: node scripts/stack.mjs build --${id}`;
+    else if (missingRequired.length && (rec.phase === 'not_installed' || rec.phase === 'failed')) blockedReason = `Install ${missingRequired.map((r) => this.registered.get(r)?.manifest.name ?? r).join(', ')} first.`;
     const available = await this.isAvailable(id);
     return {
       id,
@@ -242,7 +244,19 @@ export class ExtensionService {
       uiRoutes: available ? m.uiRoutes : [],
       missingImages,
       blockedReason,
+      requires: m.requires,
+      requiredBy: this.requiredBy(id),
     };
+  }
+
+  /** Required extensions of `id` that are not installed. */
+  private missingRequired(id: string): string[] {
+    return this.reg(id).manifest.requires.filter((r) => !this.isInstalled(r));
+  }
+
+  /** Extensions (installed or being installed) that require `id`. */
+  private requiredBy(id: string): string[] {
+    return [...this.registered.values()].filter((r) => r.manifest.requires.includes(id) && this.rec(r.manifest.id).phase !== 'not_installed').map((r) => r.manifest.id);
   }
 
   async logs(id: string, service: string, tail = 200) {
@@ -272,6 +286,8 @@ export class ExtensionService {
 
   async install(id: string, opts: { seedDemo: boolean }, by: string) {
     const { manifest } = this.guard(id, ['not_installed', 'failed']);
+    const missing = this.missingRequired(id);
+    if (missing.length) throw new ExtensionError(409, `${manifest.name} requires ${missing.join(', ')}: install it first`);
     const rec = this.rec(id);
     rec.options = { seedDemo: opts.seedDemo };
     this.begin(id, 'install', by, opts, installSteps(manifest, opts));
@@ -294,6 +310,8 @@ export class ExtensionService {
 
   async uninstall(id: string, opts: { purgeData: boolean }, by: string) {
     const { manifest } = this.guard(id, ['installed', 'failed']);
+    const dependents = this.requiredBy(id);
+    if (dependents.length) throw new ExtensionError(409, `${dependents.join(', ')} require${dependents.length === 1 ? 's' : ''} ${manifest.name}: uninstall ${dependents.length === 1 ? 'it' : 'them'} first`);
     this.begin(id, 'uninstall', by, opts, uninstallSteps(manifest, opts));
     await this.persist();
     await this.deps.audit.write({ by, action: 'extension.uninstall', target: id, details: opts });

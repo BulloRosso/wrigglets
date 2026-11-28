@@ -9,6 +9,8 @@
 #   mcp-web        – internet access (web search, fetch) as upstream MCP server
 #   mcp-wiki       – central company wiki: agents read and propose, people decide (ADR-0035)
 #   signals-hub    – Signals connectors (HTTP, IMAP, MQTT) + MCP upstream; optional overlay (ADR-0037)
+#   governance-server – data governance and trust relationships on the Agent Governance Toolkit (Python, ADR-0055)
+#   governance-test   – the governance server's tests (pytest with the real OPA binary)
 # The AI model is LiteLLM (official image, see docker-compose.yml) → OpenAI.
 #
 # All versions are pinned (spec §13 supply chain).
@@ -17,6 +19,7 @@ ARG NODE_IMAGE=node:24.22.1-bookworm-slim
 ARG TEMPORAL_CLI_IMAGE=temporalio/temporal:1.9.1
 ARG PNPM_VERSION=10.34.8
 ARG HARNESS_VERSION=1.19.4
+ARG PYTHON_IMAGE=python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 
 # ---------------------------------------------------------------- workspace build
 FROM ${NODE_IMAGE} AS build
@@ -177,6 +180,8 @@ COPY --from=build /src/apps/admin-web/dist ./web
 COPY assets/agent-reference.png /app/assets/agent-reference.png
 # Liquid Enterprise policies (ADR-0044): seed of the config repository; compiled to WASM here (ADR-0049, ADR-0053)
 COPY policies/liquid /app/policies/liquid
+# Data governance policies (ADR-0055): seed of the config repository's governance/policy/
+COPY policies/governance /app/policies/governance
 # Liquid Enterprise ontology sources: seed of the config repository (ADR-0046)
 COPY ontology /app/ontology
 # Liquid Enterprise default playbooks: seed of the config repository (ADR-0047)
@@ -187,6 +192,36 @@ EXPOSE 7233 8233 8080
 # Runs as root: it needs the Docker socket to manage agent containers (local only, see ADR-0003).
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "dist/main.js"]
+
+# ---------------------------------------------------------------- governance-server (ADR-0055)
+# The Agent Governance Toolkit ships its full feature set only for Python, so this one service is Python. Next to it runs
+# the same pinned OPA as in the control plane, as a server on the loopback interface (the gate's policy engine).
+FROM ${PYTHON_IMAGE} AS governance-server
+RUN apt-get update && apt-get install -y --no-install-recommends tini && rm -rf /var/lib/apt/lists/* \
+ && useradd --system --uid 10001 --create-home governance
+COPY --from=opa /opa /usr/local/bin/opa
+WORKDIR /app
+COPY apps/governance-server/requirements.txt ./
+RUN pip install --no-cache-dir --disable-pip-version-check -r requirements.txt
+COPY apps/governance-server/governance_server ./governance_server
+# seed rules, also used by the tests (the applied rules come from the config repository)
+COPY policies/governance ./policies
+ENV PYTHONUNBUFFERED=1 PORT=7900 DATA_DIR=/data OPA_BIN=/usr/local/bin/opa
+RUN mkdir -p /data && chown governance:governance /data
+USER governance
+VOLUME ["/data"]
+EXPOSE 7900
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["python", "-m", "governance_server"]
+
+FROM governance-server AS governance-test
+USER root
+COPY apps/governance-server/requirements-dev.txt ./
+RUN pip install --no-cache-dir --disable-pip-version-check -r requirements-dev.txt
+COPY apps/governance-server/tests ./tests
+COPY apps/governance-server/pytest.ini ./
+USER governance
+CMD ["python", "-m", "pytest", "-q", "tests"]
 
 # ---------------------------------------------------------------- agent
 FROM ${NODE_IMAGE} AS agent

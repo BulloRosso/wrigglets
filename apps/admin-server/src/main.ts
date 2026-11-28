@@ -41,6 +41,8 @@ import { PlaybookService } from './liquid/playbooks.js';
 import { EventFeed } from './liquid/eventFeed.js';
 import { Forge, ForgeError } from './liquid/forge.js';
 import { ApprovalService } from './liquid/approvals.js';
+import { GOVERNANCE_ID, governanceManifest } from './governance/manifest.js';
+import { GovernanceService } from './governance/service.js';
 
 /**
  * Control plane process of the "temporal" container:
@@ -154,7 +156,7 @@ async function main() {
       safety,
       agents: { list: () => registry.list(), create: (b, who) => agents.create(b, who), update: (id, p) => agents.update(id, p), setEntra: (id, e) => agents.setEntra(id, e) },
       policy: liquidPolicy,
-      secrets: () => [...registry.list().flatMap((a) => Object.values(registry.get(a.agentId)?.secrets ?? {}).filter((v): v is string => typeof v === 'string')), ...extensions.secretValues(LIQUID_ID), config.GATEWAY_TOKEN].filter(Boolean),
+      secrets: () => [...registry.list().flatMap((a) => Object.values(registry.get(a.agentId)?.secrets ?? {}).filter((v): v is string => typeof v === 'string')), ...extensions.secretValues(LIQUID_ID), ...extensions.secretValues(GOVERNANCE_ID), config.GATEWAY_TOKEN].filter(Boolean),
     }),
     validators,
     async () => JSON.stringify(await ontologyCall(liquidCtx, 'GET', '/internal/opa/data')),
@@ -238,17 +240,43 @@ async function main() {
       },
     },
   );
+  // Data governance and trust relationships (ADR-0055): on top of Liquid, rules in the config repository
+  const governancePolicyDir = [config.GOVERNANCE_POLICY_DIR, path.resolve(here, '../../../policies/governance')].find((p) => !!p && existsSync(p)) ?? config.GOVERNANCE_POLICY_DIR;
+  const governance = new GovernanceService({
+    dataDir: config.DATA_DIR,
+    installed: () => extensions.isInstalled(GOVERNANCE_ID),
+    ready: () => extensions.isInstalled(GOVERNANCE_ID) && !extensions.busy(GOVERNANCE_ID) && extensions.isInstalled(LIQUID_ID) && !extensions.busy(LIQUID_ID),
+    secret: (n) => extensions.secret(GOVERNANCE_ID, n),
+    tokenRef: vaultSecretRef(GOVERNANCE_ID, 'decide_token'),
+    repo: configRepo,
+    users: () => oauth.users(),
+    agentIds: () => registry.list().map((a) => a.agentId),
+    gateway: { allowedTools: (a) => gateway.allowedTools(a), get allAllowedTools() { return gateway.allAllowedTools; }, setAllowedTools: (a, p) => gateway.setAllowedTools(a, p), push: () => gateway.push(), tools: async () => (await gateway.gatewayCall<Array<{ name: string; description?: string }>>('/internal/tools')) ?? [] },
+    seedPolicyDir: governancePolicyDir,
+    ontology: async () => (await ontologyCall<{ liquid: { ontology: { classes: never; actions: never } } }>(liquidCtx, 'GET', '/internal/opa/data')).liquid.ontology,
+    upstreams: () => gateway.upstreams,
+    log: logger,
+  });
+  await governance.load();
+  extensions.register(governanceManifest, {
+    'governance-seed': async (ctx) => ctx.log(await governance.seed('install@governance.local')),
+  });
+  gateway.governanceProvider = () => governance.gatewayGovernance();
+  configRepo.extraChecks.push(governance.checks);
   await extensions.load();
   // owned upstreams (onto, config) are registered by the extension, not through the console: record them after each operation
-  extensions.onOperationDone = (id, kind, who) =>
-    id === LIQUID_ID && kind !== 'uninstall'
-      ? configRepo.capture(who, `extension ${id} ${kind}`).then(() => configRepo.reconcile('extension operation')) // a fresh core gets main's ontology at once
-      : undefined;
+  extensions.onOperationDone = (id, kind, who) => {
+    if (id === LIQUID_ID && kind !== 'uninstall') return configRepo.capture(who, `extension ${id} ${kind}`).then(() => configRepo.reconcile('extension operation')); // a fresh core gets main's ontology at once
+    if (id === GOVERNANCE_ID) return kind === 'uninstall' ? gateway.push() : governance.tick(who); // rules to the gate at once
+    return undefined;
+  };
   // one gate for everything that writes or forwards (installed, no extension operation running; ADR-0051/0053)
   const liquidGate = () => extensions.isInstalled(LIQUID_ID) && !extensions.busy(LIQUID_ID);
   configRepo.gate = liquidGate;
   const jobs = new Jobs(liquidGate, logger);
   jobs.add({ id: 'reconcile', label: 'Config reconciler', everyMs: 60_000, firstMs: 5_000, run: () => configRepo.reconcile() });
+  // data governance: the applied rules to the governance server and the gateway (and again after a server restart)
+  jobs.add({ id: 'governance', label: 'Governance rules', everyMs: 5_000, firstMs: 4_000, when: () => extensions.isInstalled(GOVERNANCE_ID) && !extensions.busy(GOVERNANCE_ID), run: () => governance.tick() });
   // uninstall with delete data (user decision 2026-11-17): the control plane's Liquid data goes too, without archive
   // Playbooks (ADR-0047): one sensing path, runs in the business worker, steps executed here
   const liquidProcesses = new LiquidProcesses(() => (temporal.client ? temporal.namespaceClient(BUSINESS_NAMESPACE) : undefined));
@@ -356,6 +384,10 @@ async function main() {
     });
 
   extensions.onPurgeData = async (id) => {
+    if (id === GOVERNANCE_ID) {
+      await governance.reset(); // the ledger and applied rules go with the volume; the rule files stay in the config repository
+      return;
+    }
     if (id !== LIQUID_ID) return;
     const apps = await appRegistry.purge(); // OIDC clients and access lists of the apps
     await rm(path.join(config.DATA_DIR, 'liquid'), { recursive: true, force: true }); // config repository, proposals, mails, feed cursor
@@ -393,7 +425,7 @@ async function main() {
   void killSwitch.reconcile().catch(() => undefined);
   logger.info({ keyVault: !!secrets, portraits: avatars.enabled, model: config.AVATAR_IMAGE_MODEL }, 'safety services ready');
 
-  const app = createAdminApp({ config, registry, runtime, oauth, temporal, devServer, agents, audit, ext: { config, registry, audit, avatars, killSwitch, gateway, safety, guard, secrets, oauth, ai, spendLimit: (spec) => agents.spendLimit(spec), agents, smallModel: config.AI_GATEWAY_SMALL_MODEL, signals, extensions, liquidPolicy, liquidConfig: { repo: configRepo, drafts: new DraftStore(path.join(config.DATA_DIR, 'admin', 'liquid-drafts')), validators, audit, logger }, liquidProcesses, liquidPlaybooks: playbooks, liquidApprovals: approvals, liquidApps: appRegistry, liquidHealth: health, mail: mailService } });
+  const app = createAdminApp({ config, registry, runtime, oauth, temporal, devServer, agents, audit, ext: { config, registry, audit, avatars, killSwitch, gateway, safety, guard, secrets, oauth, ai, spendLimit: (spec) => agents.spendLimit(spec), agents, smallModel: config.AI_GATEWAY_SMALL_MODEL, signals, extensions, liquidPolicy, liquidConfig: { repo: configRepo, drafts: new DraftStore(path.join(config.DATA_DIR, 'admin', 'liquid-drafts')), validators, audit, logger }, liquidProcesses, liquidPlaybooks: playbooks, liquidApprovals: approvals, liquidApps: appRegistry, liquidHealth: health, mail: mailService, governance } });
   const server = app.listen(config.PORT, () => logger.info({ port: config.PORT, url: config.publicUrl }, 'admin console listening'));
 
   // Make sure every registered agent has its OIDC client (e.g. after the OAuth data volume was reset).

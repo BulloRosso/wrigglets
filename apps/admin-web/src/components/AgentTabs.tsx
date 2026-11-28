@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link as RouterLink } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Alert from '@mui/material/Alert';
 import Autocomplete from '@mui/material/Autocomplete';
@@ -268,6 +269,8 @@ export function SafetyTab({ a }: { a: AgentSummary }) {
   const eff = ks.data?.effective[agentId];
   const own = ks.data?.state.agents[agentId];
   const available = (gateway.data?.tools ?? []).map((t) => t.name);
+  // while data governance is installed the allow-list follows its tool matrix (ADR-0055): shown, not edited here
+  const governed = tools.data?.governedBy === 'tool-matrix';
   const toggle = (name: string, on: boolean) => setAllowed((cur) => (on ? [...(cur ?? []), name] : (cur ?? []).filter((x) => x !== name)));
 
   return (
@@ -304,13 +307,28 @@ export function SafetyTab({ a }: { a: AgentSummary }) {
             title="Allowed MCP tools"
             subheader="Patterns <upstream>__<tool>, * as wildcard. A2A tools follow the discovery set."
             action={
-              <Button variant="contained" onClick={() => save.mutate()} disabled={!allowed || save.isPending || JSON.stringify(allowed) === JSON.stringify(tools.data?.allowedTools)}>
-                Save
-              </Button>
+              governed ? (
+                <Button component={RouterLink} to="/governance/tools" variant="outlined">
+                  Open tool matrix
+                </Button>
+              ) : (
+                <Button variant="contained" onClick={() => save.mutate()} disabled={!allowed || save.isPending || JSON.stringify(allowed) === JSON.stringify(tools.data?.allowedTools)}>
+                  Save
+                </Button>
+              )
             }
           />
           <CardContent sx={{ pt: 0 }}>
-            {!allowed ? (
+            {governed && (
+              <Alert severity="info" sx={{ mb: 2 }}>
+                Data governance is installed: this allow-list follows the tool matrix, which also decides per identity (service or the signed-in person). Change access in Governance → Tool matrix.
+              </Alert>
+            )}
+            {governed && allowed ? (
+              <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                {allowed.length ? allowed.map((p) => <Chip key={p} label={p} size="small" sx={{ fontFamily: 'monospace' }} />) : <Typography variant="body2" color="text.secondary">No tools allowed.</Typography>}
+              </Stack>
+            ) : !allowed ? (
               <Loading />
             ) : (
               <>

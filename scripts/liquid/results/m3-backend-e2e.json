@@ -1,5 +1,5 @@
 {
-  "startedAt": "2026-11-17T10:35:27.302Z",
+  "startedAt": "2026-11-28T17:29:29.188Z",
   "checks": [
     {
       "name": "repair applied the new image and registered the owned upstream onto",
@@ -12,7 +12,7 @@
     {
       "name": "erp/crm now point at the ontology server",
       "ok": true,
-      "detail": "11:35:35 erp: http://mcp-sofa:7660/erp/mcp → http://ontology-server:7710/erp/mcp | 11:35:35 crm: http://mcp-sofa:7660/crm/mcp → http://ontology-server:7710/crm/mcp"
+      "detail": "18:29:36 erp: http://mcp-sofa:7660/erp/mcp → http://ontology-server:7710/erp/mcp | 18:29:36 crm: http://mcp-sofa:7660/crm/mcp → http://ontology-server:7710/crm/mcp"
     },
     {
       "name": "the gateway lists 32 onto__ and 31 erp__/crm__ tools from the ontology server",
@@ -64,7 +64,7 @@
       "ok": true,
       "detail": {
         "events": 3,
-        "hash": "aa6982944adf"
+        "hash": "e8d7745831c5"
       }
     },
     {
@@ -76,8 +76,8 @@
       "name": "action events reach the lake (flush)",
       "ok": true,
       "detail": {
-        "flush": "{\"flushed\":19,\"hwm\":1024,\"waiting\":0}",
-        "hwm": 1024
+        "flush": "{\"flushed\":17,\"hwm\":1022,\"waiting\":0}",
+        "hwm": 1022
       }
     }
   ],
@@ -104,5 +104,5 @@
     }
   ],
   "ok": true,
-  "finishedAt": "2026-11-17T10:35:45.482Z"
+  "finishedAt": "2026-11-28T17:29:47.617Z"
 }

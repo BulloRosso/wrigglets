@@ -6,6 +6,7 @@
 //   node scripts/stack.mjs reset   stop everything and delete all data volumes (asks no questions!)
 //   node scripts/stack.mjs build --liquid   also build the image of the Liquid Enterprise extension (ADR-0039); it is
 //                                  installed from the admin console → Extensions → Install (the only path, ADR-0053)
+//   node scripts/stack.mjs build --governance   also build the image of the data governance extension (ADR-0055)
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -114,6 +115,8 @@ function build() {
   run('docker', ['compose', '--profile', 'build', 'build']);
   // the extension's own image (its other services use public images); installed from the console
   if (flags.has('--liquid')) run('docker', ['build', '-f', 'infra/docker/Dockerfile', '--target', 'ontology-server', '-t', 'coworking/ontology-server:local', '.']);
+  // data governance (ADR-0055): the governance server image (Python, Agent Governance Toolkit, pinned OPA)
+  if (flags.has('--governance')) run('docker', ['build', '-f', 'infra/docker/Dockerfile', '--target', 'governance-server', '-t', 'coworking/governance-server:local', '.']);
 }
 
 /** Containers and volumes the control plane created for extensions installed from the console. */
@@ -213,6 +216,6 @@ switch (cmd) {
     ensureEnv();
     break;
   default:
-    console.error(`Unknown command "${cmd}". Use up | build [--liquid] | env | down [--agents] | reset [--env].`);
+    console.error(`Unknown command "${cmd}". Use up | build [--liquid] [--governance] | env | down [--agents] | reset [--env].`);
     process.exit(1);
 }

@@ -342,6 +342,141 @@ export interface WikiProposal {
 
 export type AgentTask = TaskListItem & { agentId: string };
 
+/* Data governance (ADR-0055, docs/governance.md) */
+export type GovRole = 'user' | 'approver' | 'admin';
+export type GovMode = 'off' | 'observe' | 'enforce';
+export interface GovCell {
+  service: boolean;
+  roles: GovRole[];
+  people: string[];
+}
+export interface GovMatrix {
+  agents: Record<string, Record<string, GovCell>>;
+}
+export interface GovProposalRef {
+  id: string;
+  title: string;
+  pr?: { number: number; url: string };
+  createdAt: string;
+}
+export interface GovMatrixView {
+  main: string;
+  tools: GovMatrix;
+  mode: GovMode;
+  errors: Array<{ path: string; message: string }>;
+  agents: string[];
+  known: Array<{ name: string; description?: string }>;
+  people: Array<{ upn: string; roles: Record<string, GovRole[]> }>;
+  pending: GovProposalRef[];
+}
+export interface GovAccessChange {
+  agent: string;
+  tool: string;
+  who: string;
+}
+export interface GovClassification {
+  kind: 'tighten' | 'loosen' | 'none';
+  granted: GovAccessChange[];
+  removed: GovAccessChange[];
+}
+export interface GovPreview {
+  classification: GovClassification;
+  replay: { calls: number; changes: Array<{ agent: string; tool: string; identity: 'service' | 'user'; upn?: string; lastSeen: string; before: 'allow' | 'deny'; after: 'allow' | 'deny'; rule: string }>; error?: string };
+}
+export interface GovChangeResult {
+  applied: 'direct' | 'proposal' | 'none';
+  classification: GovClassification;
+  commit?: string | null;
+  proposal?: { id: string; title: string; pr?: { number: number; url: string }; validation: { ok: boolean } };
+}
+export interface GovLedgerEntry {
+  entry_id: string;
+  timestamp: string;
+  event_type: string;
+  agent_did: string;
+  action: string;
+  resource?: string | null;
+  outcome: string;
+  policy_decision?: string | null;
+  matched_rule?: string | null;
+  session_id?: string | null;
+  data: Record<string, unknown> & { identity?: 'service' | 'user'; upn?: string | null; reason?: string; mode?: string; revision?: string; roles?: string[] };
+  content_hash: string;
+  previous_hash: string;
+  signature: string;
+}
+export interface GovVerify {
+  valid: boolean;
+  entries: number;
+  errors: string[];
+  file: string;
+  rotated: string[];
+}
+export type GovAccessValue = 'allow' | 'user' | 'deny';
+export interface GovReadWrite {
+  read: GovAccessValue;
+  write: GovAccessValue;
+}
+export interface GovAgentAccess {
+  classes: Record<string, GovReadWrite>;
+  domains: Record<string, GovReadWrite>;
+  data_classes: Partial<Record<'public' | 'internal' | 'confidential', GovReadWrite>>;
+}
+export interface GovAccessRules {
+  agents: Record<string, GovAgentAccess>;
+}
+export interface GovOntology {
+  classes: Record<string, { data_class: string; mcp_group?: string | null; criticality?: string; owner?: string | null }>;
+  actions: Record<string, { target: string | null; read_only: boolean; mcp_group: string | null; data_class?: string }>;
+  upstreams: string[];
+}
+export interface GovAccessView {
+  main: string;
+  access: GovAccessRules;
+  mode: GovMode;
+  errors: Array<{ path: string; message: string }>;
+  agents: string[];
+  ontology: GovOntology | null;
+  pending: GovProposalRef[];
+}
+export interface GovAccessChange {
+  agent: string;
+  action: string;
+  target: string;
+  kind: 'read' | 'write';
+  from: GovAccessValue;
+  to: GovAccessValue;
+}
+export interface GovAccessPreview {
+  classification: { kind: 'tighten' | 'loosen' | 'none'; granted: GovAccessChange[]; removed: GovAccessChange[] };
+  replay: GovPreview['replay'];
+}
+export interface GovAccessResult {
+  applied: 'direct' | 'proposal' | 'none';
+  classification: GovAccessPreview['classification'];
+  commit?: string | null;
+  proposal?: { id: string; title: string; pr?: { number: number; url: string }; validation: { ok: boolean } };
+}
+export interface GovOverview {
+  mode: GovMode | null;
+  applied: { configRevision: string | null; policies: string[] } | null;
+  pushed: { revision: string; at: string } | null;
+  lastError: { at: string; message: string } | null;
+  server: { status: string; opa?: boolean; revision?: string | null; mode?: string; appliedAt?: string | null; error?: string };
+  stats: { outcomes: Record<string, number>; agents: Record<string, Record<string, number>> } | null;
+  ledger: GovVerify | null;
+  pending: GovProposalRef[];
+  matrix: { agents: number; cells: number } | null;
+  access: { agents: number; entries: number } | null;
+  owasp: GovOwasp | null;
+}
+export interface GovOwasp {
+  runAt: string;
+  by: string;
+  ok: boolean;
+  risks: Array<{ id: string; risk: string; status: 'covered' | 'partial' | 'gap' | 'failed'; checks: Array<{ name: string; ok: boolean; detail?: string }>; gaps: string[] }>;
+}
+
 const id = encodeURIComponent;
 
 export const api = {
@@ -382,7 +517,7 @@ export const api = {
   gateway: () => apiFetch<GatewayInfo>('/api/gateway'),
   saveUpstream: (u: UpstreamServer) => apiFetch<UpstreamServer>(`/api/gateway/upstreams/${id(u.name)}`, { method: 'PUT', json: u }),
   deleteUpstream: (name: string) => apiFetch<void>(`/api/gateway/upstreams/${id(name)}`, { method: 'DELETE' }),
-  agentTools: (agentId: string) => apiFetch<{ allowedTools: string[] }>(`/api/agents/${id(agentId)}/tools`),
+  agentTools: (agentId: string) => apiFetch<{ allowedTools: string[]; governedBy?: 'tool-matrix' }>(`/api/agents/${id(agentId)}/tools`),
   setAgentTools: (agentId: string, allowedTools: string[]) => apiFetch<{ allowedTools: string[] }>(`/api/agents/${id(agentId)}/tools`, { method: 'PUT', json: { allowedTools } }),
   toolCalls: (agentId: string) => apiFetch<ToolCallAuditEntry[]>(`/api/agents/${id(agentId)}/tool-calls`),
   secrets: () => apiFetch<{ enabled: boolean; vaultUrl?: string; secrets: SecretInfo[] }>('/api/secrets'),
@@ -475,6 +610,19 @@ export const api = {
       return r.text();
     }),
   audit: (target?: string) => apiFetch<AdminAuditEntry[]>(`/api/audit${target ? `?target=${id(target)}` : ''}`),
+  /* Data governance (ADR-0055) */
+  governanceOverview: () => apiFetch<GovOverview>('/api/governance/overview'),
+  governanceMatrix: () => apiFetch<GovMatrixView>('/api/governance/matrix'),
+  governanceFiles: () => apiFetch<{ main: string; applied: string | null; files: Array<{ path: string; content: string }>; errors: Array<{ path: string; message: string }> }>('/api/governance/files'),
+  previewGovernanceMatrix: (tools: GovMatrix) => apiFetch<GovPreview>('/api/governance/matrix/preview', { method: 'POST', json: { tools } }),
+  saveGovernanceMatrix: (tools: GovMatrix, reason: string) => apiFetch<GovChangeResult>('/api/governance/matrix', { method: 'PUT', json: { tools, reason } }),
+  setGovernanceMode: (mode: GovMode, reason: string) => apiFetch<GovChangeResult & { from: GovMode; to: GovMode }>('/api/governance/mode', { method: 'PUT', json: { mode, reason } }),
+  governanceDecisions: (params: Record<string, string>) => apiFetch<GovLedgerEntry[]>(`/api/governance/decisions?${new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString()}`),
+  verifyGovernanceLedger: () => apiFetch<GovVerify>('/api/governance/ledger/verify', { method: 'POST' }),
+  applyGovernance: () => apiFetch<{ pushed: boolean; revision?: string }>('/api/governance/apply', { method: 'POST' }),
+  governanceAccess: () => apiFetch<GovAccessView>('/api/governance/access'),
+  previewGovernanceAccess: (access: GovAccessRules) => apiFetch<GovAccessPreview>('/api/governance/access/preview', { method: 'POST', json: { access } }),
+  saveGovernanceAccess: (access: GovAccessRules, reason: string) => apiFetch<GovAccessResult>('/api/governance/access', { method: 'PUT', json: { access, reason } }),
 };
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: api.me, staleTime: 5 * 60_000 });

@@ -1,5 +1,5 @@
 {
-  "startedAt": "2026-11-17T10:36:30.758Z",
+  "startedAt": "2026-11-28T17:30:29.214Z",
   "checks": [
     {
       "name": "repair: all services running (business worker inside the enterprise core)",
@@ -23,9 +23,9 @@
       "name": "create_purchase_order starts one PurchaseOrderRelease per order",
       "ok": true,
       "detail": [
-        "PurchaseOrderRelease-a4bdfb83-a50b-4f1b-b7f4-18caf00b3684",
-        "PurchaseOrderRelease-a0394b4d-d5b5-4037-b4db-4924f1e51f76",
-        "PurchaseOrderRelease-ed84de18-8244-4468-a929-17d592b1d1cc"
+        "PurchaseOrderRelease-5a8d0b27-1b0d-4c5c-8c4e-f1f6e6a0912f",
+        "PurchaseOrderRelease-3886d0da-0a5c-4acf-8a99-2998d7ae0bce",
+        "PurchaseOrderRelease-df0f2219-d6c9-49de-9e93-69a5a2a59b1c"
       ]
     },
     {
@@ -56,7 +56,7 @@
     {
       "name": "erp/crm point at the ontology server with policy: opa",
       "ok": true,
-      "detail": "11:37:16 erp: http://mcp-sofa:7660/erp/mcp → http://ontology-server:7710/erp/mcp (policy: opa)"
+      "detail": "18:31:14 erp: http://mcp-sofa:7660/erp/mcp → http://ontology-server:7710/erp/mcp (policy: opa)"
     },
     {
       "name": "payment-critical write outside an approved task waits for four eyes",
@@ -67,7 +67,7 @@
       "name": "the request became an ApprovalWorkflow",
       "ok": true,
       "detail": {
-        "workflowId": "ApprovalWorkflow-fabde450-6c57-49d7-bb6a-224d07491b57",
+        "workflowId": "ApprovalWorkflow-da7fafd3-d880-4298-98ce-8d88ab3b2a6d",
         "objects": [
           "Supplier:S-BALTIC",
           "Material:BEAM-PINE-80"
@@ -85,7 +85,7 @@
     {
       "name": "events after the restart are dispatched",
       "ok": true,
-      "detail": "PurchaseOrderRelease-06a61f41-3803-4b2f-8b0f-8bce150fe71e"
+      "detail": "PurchaseOrderRelease-4e7b8160-6dff-41ca-8db0-597ff9a56c35"
     },
     {
       "name": "approval accepted (decided by the signed-in person)",
@@ -130,9 +130,9 @@
       "name": "lake-flush schedule flushes the event log into the lake",
       "ok": true,
       "detail": {
-        "at": "2026-11-17T10:38:00.216Z",
+        "at": "2026-11-28T17:32:00.311Z",
         "result": {
-          "flushed": 11,
+          "flushed": 13,
           "hwm": 1072,
           "waiting": 0
         }
@@ -140,5 +140,5 @@
     }
   ],
   "ok": true,
-  "finishedAt": "2026-11-17T10:38:09.576Z"
+  "finishedAt": "2026-11-28T17:32:08.810Z"
 }

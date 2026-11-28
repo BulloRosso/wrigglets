@@ -52,10 +52,14 @@ export interface ExtensionStatus {
   services: ExtensionServiceStatus[];
   upstreams: string[];
   uiRoutes: Array<{ label: string; path: string }>;
-  /** Images that must be built first (`node scripts/stack.mjs build --liquid`). */
+  /** Images that must be built first (`node scripts/stack.mjs build --<id>`). */
   missingImages: string[];
   /** Why install is not possible right now, if it is not. */
   blockedReason?: string;
+  /** Extensions that must be installed first. */
+  requires: string[];
+  /** Installed extensions that require this one (it cannot be uninstalled while they are installed). */
+  requiredBy: string[];
 }
 
 export const installBody = z.object({ seedDemo: z.boolean().default(false) }).strict();

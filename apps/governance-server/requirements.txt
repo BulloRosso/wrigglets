@@ -1,0 +1,8 @@
+# Governance server (docs/governance.md, ADR-0055). Exact pins: the toolkit's v5 line has no GitHub release yet and its
+# package pins are inconsistent, so nothing here floats. The policy layer of v5 (agent-control-specification >= 0.4) is
+# not on PyPI; the gate uses Agent Mesh's OPA evaluator against a long-running OPA server instead (ADR-0055).
+agent-governance-toolkit-core==5.0.0
+fastapi==0.165.0
+starlette==1.10.0
+uvicorn==0.55.0
+pydantic==2.14.4

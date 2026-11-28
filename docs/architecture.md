@@ -548,6 +548,9 @@ The gateway:
   2. kill switch;
   3. allow-list;
   4. rate, size and time limits.
+- With the optional data governance extension installed ([governance.md](governance.md), ADR-0055), asks its policy
+  gate next. The tool matrix then decides per identity (service, or the signed-in person and their roles). In enforce
+  mode a deny or an unreachable gate blocks the call, and the allow-list follows the matrix.
 - Writes a JSONL audit entry per call, with no arguments.
 
 The benefits:

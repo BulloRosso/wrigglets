@@ -43,6 +43,16 @@ import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import RateReviewOutlined from '@mui/icons-material/RateReviewOutlined';
 import AccountTreeOutlined from '@mui/icons-material/AccountTreeOutlined';
 import { WikiPage } from './pages/WikiPage';
+import { GovernanceOverviewPage } from './pages/GovernanceOverviewPage';
+import { GovernanceToolMatrixPage } from './pages/GovernanceToolMatrixPage';
+import { GovernanceDecisionsPage } from './pages/GovernanceDecisionsPage';
+import { GovernanceConfigPage } from './pages/GovernanceConfigPage';
+import { GovernanceAccessPage } from './pages/GovernanceAccessPage';
+import LockPersonOutlined from '@mui/icons-material/LockPersonOutlined';
+import PolicyOutlined from '@mui/icons-material/PolicyOutlined';
+import GridOnOutlined from '@mui/icons-material/GridOnOutlined';
+import FactCheckOutlined from '@mui/icons-material/FactCheckOutlined';
+import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
 import { RoleViewSwitch, forView, useRoleView } from './components/Sections';
 
 export function App() {
@@ -54,6 +64,14 @@ export function App() {
   // Installed extensions (ADR-0039) add their pages under their own nav group while they are available
   const extensions = useQuery({ queryKey: ['extensions'], queryFn: api.extensions, enabled: !!me.data, staleTime: 15_000 });
   const liquid = extensions.data?.find((e) => e.id === 'liquid');
+  const governance = extensions.data?.find((e) => e.id === 'governance');
+  const GOVERNANCE_ICONS: Record<string, React.ReactNode> = {
+    '/governance': <PolicyOutlined />,
+    '/governance/tools': <GridOnOutlined />,
+    '/governance/access': <LockPersonOutlined />,
+    '/governance/decisions': <FactCheckOutlined />,
+    '/governance/config': <SettingsOutlined />,
+  };
   const LIQUID_ICONS: Record<string, React.ReactNode> = {
     '/liquid': <WaterDropOutlined />,
     '/liquid/tutorial': <SchoolOutlined />,
@@ -82,8 +100,10 @@ export function App() {
     { label: 'Mail outbox', icon: <MailOutlined />, to: '/mail', group: 'Security and operations', roles: ['it'] },
     { label: 'Extensions', icon: <ExtensionOutlined />, to: '/extensions', group: 'Security and operations', roles: ['it'] },
     ...(liquid?.available ? liquid.uiRoutes.map((r) => ({ label: r.label, icon: LIQUID_ICONS[r.path] ?? <WaterDropOutlined />, to: r.path, group: 'Liquid enterprise', roles: LIQUID_ROLES[r.path] })) : []),
+    // data governance (ADR-0055): security and access control, so the IT view
+    ...(governance?.available ? governance.uiRoutes.map((r) => ({ label: r.label, icon: GOVERNANCE_ICONS[r.path] ?? <PolicyOutlined />, to: r.path, group: 'Data governance', roles: ['it'] as Array<'it' | 'business'> })) : []),
   ];
-  const nav = items.filter((n) => forView(view, n.roles)).map((n) => ({ ...n, selected: pathname === n.to || (n.to !== '/liquid' && pathname.startsWith(`${n.to}/`)), onClick: () => navigate(n.to) }));
+  const nav = items.filter((n) => forView(view, n.roles)).map((n) => ({ ...n, selected: pathname === n.to || (n.to !== '/liquid' && n.to !== '/governance' && pathname.startsWith(`${n.to}/`)), onClick: () => navigate(n.to) }));
 
   return (
     <AppShell
@@ -129,6 +149,11 @@ export function App() {
           <Route path="/liquid/events" element={<LiquidEventsPage />} />
           <Route path="/liquid/approvals" element={<LiquidApprovalsPage />} />
           <Route path="/liquid/apps" element={<LiquidAppsPage />} />
+          <Route path="/governance" element={<GovernanceOverviewPage />} />
+          <Route path="/governance/tools" element={<GovernanceToolMatrixPage />} />
+          <Route path="/governance/access" element={<GovernanceAccessPage />} />
+          <Route path="/governance/decisions" element={<GovernanceDecisionsPage />} />
+          <Route path="/governance/config" element={<GovernanceConfigPage />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
       )}

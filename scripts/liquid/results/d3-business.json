@@ -1,17 +1,17 @@
 {
-  "startedAt": "2026-11-17T10:41:30.022Z",
+  "startedAt": "2026-11-28T17:34:53.290Z",
   "checks": [
     {
       "name": "the running ontology does not know the rule yet",
       "ok": true,
       "detail": "sofa@1.1.0",
-      "atMs": 5655
+      "atMs": 6008
     },
     {
       "name": "an order in flight before the change (PO-4430, v1) is released as before",
       "ok": true,
       "detail": "2026-10-05",
-      "atMs": 39278
+      "atMs": 39758
     },
     {
       "name": "validation: compiles, additive (minor), existing data fits, policy tests pass",
@@ -32,7 +32,7 @@
           "changed": 3
         }
       },
-      "atMs": 44493
+      "atMs": 44956
     },
     {
       "name": "shadow replay: 4 of 9 releases of the last week (44.4 %) would have waited for a statement",
@@ -44,96 +44,96 @@
           "PO-4431"
         ]
       },
-      "atMs": 44524
+      "atMs": 44983
     },
     {
       "name": "the agent proposes it; the proposal is a pull request with the replay as evidence",
       "ok": true,
       "detail": {
-        "id": "cp-mwkkcaxb-c377"
+        "id": "cp-mx0oyaxd-da88"
       },
-      "atMs": 45537
+      "atMs": 45939
     },
     {
       "name": "live: the rule is on the release action; Material.commodity_risk and the statement exist",
       "ok": true,
       "detail": "1.2.0",
-      "atMs": 49349
+      "atMs": 51783
     },
     {
       "name": "the app SDK is regenerated from the new ontology (setCommodityRisk, new version)",
       "ok": true,
       "detail": "// GENERATED SDK for apps — ontology sofa@1.2.0 (95f0d13d780a); do not edit (download it from the app registry)",
-      "atMs": 49463
+      "atMs": 51898
     },
     {
       "name": "the registered app fails its re-check after the SDK changed (it loses sign-in until re-registered)",
       "ok": true,
       "detail": "rejected",
-      "atMs": 49507
+      "atMs": 51942
     },
     {
       "name": "re-registered with the new SDK: checks pass, active",
       "ok": true,
       "detail": "version 2",
-      "atMs": 50095
+      "atMs": 52499
     },
     {
       "name": "BEAM-PINE-80 classified high-risk through the new action (generic, from the IR)",
       "ok": true,
       "detail": "{\n  \"sku\": \"BEAM-PINE-80\",\n  \"name\": \"Pine beam 80 mm (frame)\",\n  \"unit\": \"pcs\",",
-      "atMs": 50290
+      "atMs": 52678
     },
     {
       "name": "S-NORDHOLZ has no valid statement yet",
       "ok": true,
       "detail": 1,
-      "atMs": 50464
+      "atMs": 52827
     },
     {
       "name": "the new order PO-4431 runs PurchaseOrderRelease v2 and waits (awaiting_due_diligence) after its release window",
       "ok": true,
-      "detail": "PurchaseOrderRelease-024a1739-46f6-431f-99e7-ea5596807592",
-      "atMs": 83556
+      "detail": "PurchaseOrderRelease-f137bb21-e7b5-4630-af44-0b0416773d39",
+      "atMs": 85984
     },
     {
       "name": "a direct release is refused by the rule (the ontology put it on the action)",
       "ok": true,
       "detail": "PO-4431 needs a valid due-diligence statement of supplier S-NORDHOLZ before release: BEAM-PINE-80 is a high-risk commodity",
-      "atMs": 83749
+      "atMs": 86160
     },
     {
       "name": "a reminder goes out while it waits",
       "ok": true,
       "detail": "PO-4431 waits for a due-diligence statement",
-      "atMs": 103204
+      "atMs": 105634
     },
     {
       "name": "the buyer submits the statement in the sample app",
       "ok": true,
       "detail": "{\n  \"id\": \"DDS-002\",\n  \"supplier\": \"S-NORDHOLZ\",\n  \"statement\": \"FSC-certified p",
-      "atMs": 103336
+      "atMs": 105767
     },
     {
       "name": "PO-4431 is released after the statement arrived",
       "ok": true,
       "detail": "2026-10-05",
-      "atMs": 107873
+      "atMs": 110355
     },
     {
       "name": "the statement is an event of the buyer through the app",
       "ok": true,
       "detail": "stefan.lang@sofaworks.example|supplier-due-diligence",
-      "atMs": 108020
+      "atMs": 110506
     },
     {
       "name": "PO-4430 (started before the change) continues on v1: released before, never waited for a statement",
       "ok": true,
       "detail": {
         "state": "awaiting_delivery",
-        "workflow": "PurchaseOrderRelease-5d570d06-2ef4-4c0b-87af-3d8d61ddd1a8"
+        "workflow": "PurchaseOrderRelease-1438a5b4-2f55-4d48-a1ae-71fc1d2f4632"
       },
-      "atMs": 108335
+      "atMs": 110854
     }
   ],
   "metrics": {
@@ -143,10 +143,10 @@
       "sharePercent": 44.4
     },
     "live_seconds_after_merge": 3,
-    "policy_seconds_after_merge": 4,
+    "policy_seconds_after_merge": 6,
     "waited_seconds_for_statement": 57,
     "evidence": {
-      "proposal": "cp-mwkkcaxb-c377",
+      "proposal": "cp-mx0oyaxd-da88",
       "ontology": "1.2.0",
       "v1Order": "PO-4430",
       "v2Order": "PO-4431",
@@ -154,6 +154,6 @@
     }
   },
   "ok": true,
-  "finishedAt": "2026-11-17T10:43:18.357Z",
-  "durationMs": 108335
+  "finishedAt": "2026-11-28T17:36:44.144Z",
+  "durationMs": 110854
 }

@@ -68,6 +68,21 @@ export interface GatewayConfig {
    * the gateway fetches the compiled policy (WASM + data) from this control-plane URL with its gateway token.
    */
   policyPackage?: { url: string };
+  /**
+   * Data governance (docs/governance.md, ADR-0055; present while the governance extension is installed and its mode is
+   * not off): the gateway asks the governance server before every upstream tool call and filters the tool list.
+   * `observe`: decisions are recorded, nothing is blocked. `enforce`: a deny blocks, and so does an unreachable server.
+   */
+  governance?: GatewayGovernance;
+}
+
+export interface GatewayGovernance {
+  url: string;
+  /** Key Vault secret holding the bearer token for the governance server (never the token itself). */
+  tokenRef: string;
+  mode: 'observe' | 'enforce';
+  /** Rules revision the control plane last applied (for the audit trail). */
+  revision?: string;
 }
 
 export const DEFAULT_GATEWAY_LIMITS: GatewayLimits = { callsPerMinute: 60, maxArgBytes: 64 * 1024, callTimeoutMs: 60_000 };
@@ -91,6 +106,10 @@ export interface ToolCallAuditEntry {
   policy?: 'opa';
   policyReason?: string;
   obligations?: string[];
+  /** Data governance (ADR-0055): the governance server's verdict, the identity it was asked for and the deciding rule. */
+  governance?: 'allow' | 'deny' | 'would_deny' | 'error';
+  governanceIdentity?: 'service' | 'user';
+  governanceRule?: string;
 }
 
 export interface DelegationStatus {
